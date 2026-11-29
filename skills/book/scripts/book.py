@@ -13,7 +13,7 @@ CHAPTERS = [
     '머리말',
     '용어',
     '1장. 생겨난 이유',
-    '2장. 이미 아는 것과의 차이',
+    '2장. 비슷한 것들과의 차이',
     '3장. 가장 작은 사례',
     '4장. 구성 요소와 관계',
     '5장. 원인과 결과',
@@ -25,10 +25,86 @@ CHAPTERS = [
 ]
 PROSE_CHAPTERS = [c for c in CHAPTERS if c not in ('용어', '출처')]
 BANNED = ['—', '결론적으로', '요약하면', '핵심은', '라고 할 수 있다', '중요한 점은', '다양한', '혁신적인',
-          '떠올려 보자', '따라가 보자', '살펴보자', '알아보자', '눈여겨볼', '하나만 남긴다면', '<details']
+          '떠올려 보자', '따라가 보자', '살펴보자', '알아보자', '눈여겨볼', '하나만 남긴다면', '<details', '여러분', '익숙한', '아시다시피']
 METAPHORS = ['판이 ', '판을 ', '판도', '판에서', '틈에', '틈을', '무대', '지형', '길목', '열쇠', '그림자', '민낯',
              '속살', '쥔다', '쥐고', '쥐는', '선다.', '게임 체인저', '양날의 검']
 MAX_SENTENCES = 4
+INFOGRAPHIC_CHAPTERS = ['3장. 가장 작은 사례', '4장. 구성 요소와 관계']
+FLOW = re.compile(r'^(.+?) -> (.+?)(?: : (.+))?$')
+SPLIT = re.compile(r'^(.+?) \| ([\d,.]+)$')
+
+
+def fence(b):
+    return b[0][3:].strip(), [l.strip() for l in b[1:-1] if l.strip()]
+
+
+def figure_title(rows):
+    if rows and rows[0].startswith('제목: '):
+        return rows[0][4:].strip(), rows[1:]
+    return '', rows
+
+
+def parse_flow(rows):
+    title, rows = figure_title(rows)
+    edges = [FLOW.match(r) for r in rows]
+    if not edges or not all(edges):
+        raise ValueError('flow 의 줄은 「A -> B : 넘기는 것」 꼴이어야 한다')
+    edges = [(m.group(1).strip(), m.group(2).strip(), (m.group(3) or '').strip()) for m in edges]
+    for (_, b, _), (c, _, _) in zip(edges, edges[1:]):
+        if b != c:
+            raise ValueError(f'flow 는 이어져야 한다. 「{b}」 다음 줄이 「{c}」 에서 시작한다')
+    return title, edges
+
+
+def parse_split(rows):
+    title, rows = figure_title(rows)
+    unit = ''
+    if rows and rows[0].startswith('단위: '):
+        unit, rows = rows[0][4:].strip(), rows[1:]
+    items = [SPLIT.match(r) for r in rows]
+    if len(items) < 2 or not all(items):
+        raise ValueError('split 의 줄은 「항목 | 숫자」 꼴로 둘 이상이어야 한다')
+    return title, unit, [(m.group(1).strip(), float(m.group(2).replace(',', ''))) for m in items]
+
+
+FIGURE_BANNED = [(r'<script', '스크립트'), (r'<style', '<style>'), (r'\son\w+\s*=', '이벤트 속성'), (r'https?://', '외부 주소'),
+                 (r'#[0-9a-fA-F]{3,8}\b', '직접 적은 색값'), (r'rgba?\(|hsla?\(', '직접 적은 색값')]
+
+
+def check_custom(rows):
+    body = '\n'.join(rows)
+    for pattern, name in FIGURE_BANNED:
+        if re.search(pattern, body):
+            raise ValueError(f'figure 에 {name}을 쓰지 않는다. 색은 템플릿 클래스나 var(--…) 로 쓴다')
+    if '<svg' in body and not re.search(r'<svg[^>]*viewBox=', body):
+        raise ValueError('figure 의 svg 에는 viewBox 가 있어야 휴대폰 폭에 맞춰 줄어든다')
+    if not re.search(r'<(svg|div|ol|ul|table)', body):
+        raise ValueError('figure 는 svg 나 html 요소로 그린다')
+
+
+def check_figures(title, bs):
+    errors, count = [], 0
+    for k, b in bs:
+        if k != 'code':
+            continue
+        lang, rows = fence(b)
+        if lang == 'mermaid':
+            errors.append(f'{title}: mermaid 대신 flow, split, figure 인포그래픽을 쓴다')
+        try:
+            if lang == 'flow':
+                parse_flow(rows)
+                count += 1
+            elif lang == 'split':
+                parse_split(rows)
+                count += 1
+            elif lang == 'figure':
+                check_custom(figure_title(rows)[1])
+                count += 1
+        except ValueError as e:
+            errors.append(f'{title}: {e}')
+    if title in INFOGRAPHIC_CHAPTERS and not count:
+        errors.append(f'{title}: flow, split, figure 인포그래픽이 하나 이상 있어야 한다')
+    return errors
 SHORT = 12
 
 
@@ -108,6 +184,7 @@ def check(text):
                 errors.append('용어: 모든 줄이 「- **낱말**: 정의」 꼴이어야 한다')
         if title == '출처' and not bs:
             errors.append('출처: 비어 있다. 바깥 자료가 없으면 「바깥 자료 없음」이라고 쓴다')
+        errors += check_figures(title, bs)
         if title not in PROSE_CHAPTERS:
             continue
         if not bs or bs[0][0] != 'prose':
@@ -137,9 +214,15 @@ def inline(text):
 
 def render_block(k, b):
     if k == 'code':
-        lang = b[0][3:].strip()
-        body = html.escape('\n'.join(b[1:-1]))
-        return f'<pre class="mermaid">{body}</pre>' if lang == 'mermaid' else f'<pre><code>{body}</code></pre>'
+        lang, rows = fence(b)
+        if lang == 'flow':
+            return render_flow(*parse_flow(rows))
+        if lang == 'split':
+            return render_split(*parse_split(rows))
+        if lang == 'figure':
+            t, body = figure_title([l for l in b[1:-1]])
+            return f'<figure class="ig custom">{caption(t.strip())}{chr(10).join(body)}</figure>'
+        return f'<pre><code>{html.escape(chr(10).join(b[1:-1]))}</code></pre>'
     if k == 'heading':
         return f'<h3>{inline(b[0].lstrip("#").strip())}</h3>'
     if k == 'quote':
@@ -154,6 +237,34 @@ def render_block(k, b):
         body = ''.join('<tr>' + ''.join(f'<td>{inline(c)}</td>' for c in r) + '</tr>' for r in rows[1:])
         return f'<div class="table"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
     return f'<p>{inline(" ".join(l.strip() for l in b))}</p>'
+
+
+def caption(title):
+    return f'<figcaption>{inline(title)}</figcaption>' if title else ''
+
+
+def render_flow(title, edges):
+    nodes = [edges[0][0]] + [b for _, b, _ in edges]
+    labels = [l for _, _, l in edges]
+    parts = [f'<li class="node">{inline(nodes[0])}</li>']
+    for label, node in zip(labels, nodes[1:]):
+        parts.append(f'<li class="edge"><span>{inline(label)}</span></li>')
+        parts.append(f'<li class="node">{inline(node)}</li>')
+    return f'<figure class="ig flow">{caption(title)}<ol>{"".join(parts)}</ol></figure>'
+
+
+def number(v):
+    return f'{v:,.0f}' if v == int(v) else f'{v:,}'
+
+
+def render_split(title, unit, items):
+    total = sum(v for _, v in items)
+    bar = ''.join(f'<span class="seg c{i % 4}" style="flex-basis:{v / total * 100:.2f}%"></span>' for i, (_, v) in enumerate(items))
+    legend = ''.join(
+        f'<li><i class="c{i % 4}"></i><b>{inline(name)}</b><span>{number(v)}{html.escape(unit)} · {v / total * 100:.0f}%</span></li>'
+        for i, (name, v) in enumerate(items))
+    total_row = f'<p class="total">합계 {number(total)}{html.escape(unit)}</p>'
+    return f'<figure class="ig split">{caption(title)}<div class="bar">{bar}</div><ul>{legend}</ul>{total_row}</figure>'
 
 
 def render(text):
@@ -188,7 +299,12 @@ def sample():
             return '- **낱말**: 뜻을 한 문장으로 적는다.\n\n'
         if c == '출처':
             return '1. [자료](https://example.com)\n\n'
-        return '이 장은 실제 사례를 들어 원리를 설명하는 첫 문단이다. 두 번째 문장은 앞 문장과 이어서 이유를 덧붙인다.\n\n- 항목 하나\n\n이어지는 문단은 조건이 달라질 때 결과가 어떻게 바뀌는지 설명한다 [1].\n\n'
+        figure = ''
+        if c == '3장. 가장 작은 사례':
+            figure = '```split\n제목: 나뉜 돈\n단위: 만 원\n수수료 | 400\n남는 몫 | 600\n```\n\n'
+        if c == '4장. 구성 요소와 관계':
+            figure = '```flow\n회사 -> 대행사 : 수수료\n대행사 -> 의원 : 방문\n```\n\n'
+        return '이 장은 실제 사례를 들어 원리를 설명하는 첫 문단이다. 두 번째 문장은 앞 문장과 이어서 이유를 덧붙인다.\n\n- 항목 하나\n\n이어지는 문단은 조건이 달라질 때 결과가 어떻게 바뀌는지 설명한다 [1].\n\n' + figure
     return '# 개념\n\n> 개념은 무엇인지 한 문장으로 정의한다.\n\n' + ''.join(f'## {c}\n\n{chapter(c)}' for c in CHAPTERS)
 
 
@@ -206,11 +322,22 @@ def self_test():
         '목록으로 열기': good.replace('## 1장. 생겨난 이유\n\n', '## 1장. 생겨난 이유\n\n- 목록\n\n', 1),
         '연출': good.replace('첫 문단이다.', '첫 문단을 따라가 보자.', 1),
         '용어 꼴': good.replace('- **낱말**: 뜻', '낱말은 뜻', 1),
+        'mermaid': good.replace('```flow', '```mermaid', 1),
+        '인포그래픽 없음': good.replace('```split', '```text', 1),
+        '끊긴 flow': good.replace('대행사 -> 의원', '병원 -> 의원', 1),
+        'split 꼴': good.replace('남는 몫 | 600', '남는 몫 육백', 1),
+        'figure 색값': good.replace('```split', '```figure\n<svg viewBox="0 0 10 10"><rect style="fill:#ff0000"/></svg>\n```\n\n```split', 1),
+        'figure 스크립트': good.replace('```split', '```figure\n<div><script>x()</script></div>\n```\n\n```split', 1),
+        'figure viewBox': good.replace('```split', '```figure\n<svg width="10"><rect class="box"/></svg>\n```\n\n```split', 1),
     }
     for name, text in bad.items():
         assert check(text), f'{name} 을 거절하지 않았다'
+    custom = good.replace('```split', '```figure\n제목: 직접 그린 그림\n<svg viewBox="0 0 10 10"><rect class="box" width="5" height="5"/></svg>\n```\n\n```split', 1)
+    assert check(custom) == [], check(custom)
+    assert '<figure class="ig custom"><figcaption>직접 그린 그림</figcaption><svg' in render(custom)
     page = render(good)
     assert page.count('<section') == len(CHAPTERS) and '{{' not in page and 'id="src-1"' in page
+    assert 'class="ig flow"' in page and 'flex-basis:40.00%' in page and '합계 1,000만 원' in page and 'mermaid' not in page
     assert '<dl class="terms">' in page and '<sup><a href="#src-1">' in page
     skill = open(os.path.join(HERE, '..', 'SKILL.md')).read()
     listed = re.findall(r'^\| `## (.+?)` \|', skill, flags=re.M)
