@@ -27,7 +27,13 @@ CHAPTERS = [
     '9장. 아직 모르는 것',
     '출처',
 ]
+FIXED = ('머리말', '용어', '출처')
 PROSE_CHAPTERS = [c for c in CHAPTERS if c not in ('용어', '출처')]
+NUMBERED = re.compile(r'^(\d+)장\. (.+)$')
+TEMPLATE_TITLE = ['생겨난 이유', '비슷한 것', '차이', '가장 작은 사례', '사례', '구성 요소', '관계', '원인과 결과',
+                  '조건이 바뀔', '실무에서의 무게', '옮겨 쓸', '원리', '아직 모르는 것']
+TITLE_WORDS = ['여정', '한눈에', '들여다', '속으로', '이야기', '모든 것', '비밀', '의 세계', '해부']
+ROAD = re.compile(r'길(\s|$|을|로|에|과|이다|이\s)')
 BANNED = ['—', '결론적으로', '요약하면', '핵심은', '라고 할 수 있다', '중요한 점은', '다양한', '혁신적인',
           '떠올려 보자', '따라가 보자', '살펴보자', '알아보자', '눈여겨볼', '하나만 남긴다면', '<details', '여러분', '익숙한', '아시다시피']
 METAPHORS = ['판이 ', '판을 ', '판도', '판에서', '틈에', '틈을', '무대', '지형', '길목', '열쇠', '그림자', '민낯',
@@ -168,8 +174,10 @@ def check(text):
         errors.append('맨 위에 # 제목이 하나 있어야 한다')
     if not re.search(r'^> \S', head, flags=re.M):
         errors.append('제목 아래에 > 로 시작하는 한 문장 정의가 있어야 한다')
-    if titles != CHAPTERS:
-        return errors + [f'차례가 다르다. 기대: {CHAPTERS} 실제: {titles}']
+    roles = chapter_roles(titles)
+    if roles is None:
+        return errors + [f'차례가 다르다. 자리: {CHAPTERS} 실제: {titles}']
+    errors += check_titles(text, sections, roles)
     reading = re.sub(r'```.*?```', '', text.split('\n## 출처')[0], flags=re.S)
     for i, line in enumerate(reading.splitlines(), 1):
         if '?' in line or '？' in line or re.search(r'[가-힣]까(\.|$|\s|\))', line):
@@ -185,7 +193,7 @@ def check(text):
                 errors.append(f'비유 낱말 「{word.strip()}」 대신 실제 이름이나 동사로 쓴다: {line.strip()[:50]}')
         if re.search(r', [가-힣]{1,4}다(\.|\s*\||$)', line):
             errors.append(f'쉼표로 끊은 압축 단정을 완결된 문장으로 쓴다: {line.strip()[:50]}')
-    for title, content in sections:
+    for (_, content), title in zip(sections, roles):
         bs = blocks(content)
         if title == '용어':
             items = [l for k, b in bs for l in b]
@@ -209,6 +217,49 @@ def check(text):
             lens = [len(re.sub(r'\s', '', s)) < SHORT for s in ss]
             if any(a and b for a, b in zip(lens, lens[1:])):
                 errors.append(f'{title}: 짧은 단문을 연달아 끊었다. 이어서 쓴다: {p[:40]}')
+    return errors
+
+
+def chapter_roles(titles):
+    if len(titles) != len(CHAPTERS):
+        return None
+    for t, role in zip(titles, CHAPTERS):
+        if role in FIXED:
+            if t != role:
+                return None
+        elif not (NUMBERED.match(t) and NUMBERED.match(t).group(1) == NUMBERED.match(role).group(1)):
+            return None
+    return CHAPTERS
+
+
+def heading_errors(where, name):
+    out = [f'{where} 「{name}」: 「{w.strip()}」 대신 실제 이름이나 동사로 쓴다' for w in METAPHORS + TITLE_WORDS if w in name]
+    if ROAD.search(name):
+        out.append(f'{where} 「{name}」: 「길」 대신 실제로 오가는 것과 순서를 쓴다')
+    return out
+
+
+def check_titles(text, sections, roles):
+    head = split_sections(text)[0]
+    concept = re.search(r'^# (.+)$', head, flags=re.M)
+    terms = [m.group(1).strip() for m in re.finditer(r'^- \*\*([^*]+)\*\*:', text, flags=re.M)]
+    words = terms + ([w for w in re.split(r'\s+', concept.group(1)) if len(w) >= 2] if concept else [])
+    errors = []
+    for (t, content), role in zip(sections, roles):
+        if role in FIXED:
+            continue
+        name = NUMBERED.match(t).group(2).strip()
+        generic = [w for w in TEMPLATE_TITLE if w in name]
+        if generic:
+            errors.append(f'{t}: 장 제목에 차례의 자리 이름 「{generic[0]}」을 쓰지 않는다. 이 장이 다루는 사실을 그 분야 낱말로 쓴다')
+        if not any(w in name for w in words):
+            errors.append(f'{t}: 장 제목에 책 제목이나 용어 절의 낱말이 하나도 없다. 무엇에 관한 장인지 이름으로 쓴다')
+        errors += heading_errors(t, name)
+        for k, b in blocks(content):
+            if k == 'code':
+                cap = figure_title(fence(b)[1])[0]
+                if cap:
+                    errors += heading_errors(f'{t} 그림 제목', cap)
     return errors
 
 
@@ -328,6 +379,23 @@ def render(text):
             .replace('{{TOC}}', ''.join(toc)).replace('{{BODY}}', '\n'.join(body)))
 
 
+TITLES = {
+    '1장. 생겨난 이유': '개념이 없던 때 회사가 치른 비용',
+    '2장. 비슷한 것들과의 차이': '개념과 다른 방식이 갈리는 지점',
+    '3장. 가장 작은 사례': '낱말 하나로 1,000만 원을 나누기까지',
+    '4장. 구성 요소와 관계': '개념 안에서 회사와 대행사와 의원이 주고받는 것',
+    '5장. 원인과 결과': '개념의 수수료가 오르면 처방이 바뀌는 순서',
+    '6장. 조건이 바뀔 때': '규제가 생긴 뒤의 개념',
+    '7장. 실무에서의 무게': '개념을 따져야 하는 회사와 무시해도 되는 회사',
+    '8장. 옮겨 쓸 수 있는 원리': '다른 업종에도 남는 개념의 규칙',
+    '9장. 아직 모르는 것': '개념에서 확인하지 못한 숫자',
+}
+
+
+def heading(role):
+    return role if role in FIXED else f'{role.split(".")[0]}. {TITLES[role]}'
+
+
 def sample():
     def chapter(c):
         if c == '용어':
@@ -340,21 +408,26 @@ def sample():
         if c == '4장. 구성 요소와 관계':
             figure = '```flow\n회사 -> 대행사 : 수수료\n대행사 -> 의원 : 방문\n```\n\n'
         return '이 장은 실제 사례를 들어 원리를 설명하는 첫 문단이다. 두 번째 문장은 앞 문장과 이어서 이유를 덧붙인다.\n\n- 항목 하나\n\n이어지는 문단은 조건이 달라질 때 결과가 어떻게 바뀌는지 설명한다 [1].\n\n' + figure
-    return '# 개념\n\n> 개념은 무엇인지 한 문장으로 정의한다.\n\n' + ''.join(f'## {c}\n\n{chapter(c)}' for c in CHAPTERS)
+    return '# 개념\n\n> 개념은 무엇인지 한 문장으로 정의한다.\n\n' + ''.join(f'## {heading(c)}\n\n{chapter(c)}' for c in CHAPTERS)
 
 
 def self_test():
     good = sample()
     assert check(good) == [], check(good)
     bad = {
-        '차례': good.replace('## 4장. 구성 요소와 관계', '## 4장. 구조'),
+        '차례': good.replace('## 4장.', '## 5장.', 1),
+        '틀 이름 제목': good.replace(TITLES['3장. 가장 작은 사례'], '가장 작은 사례', 1),
+        '주제 없는 제목': good.replace(TITLES['4장. 구성 요소와 관계'], '누가 무엇을 넘기는가', 1),
+        '길 제목': good.replace(TITLES['5장. 원인과 결과'], '수수료가 처방으로 가는 길', 1),
+        '길 그림 제목': good.replace('제목: 나뉜 돈', '제목: 낱말이 나가는 길', 1),
+        '비유 그림 제목': good.replace('제목: 나뉜 돈', '제목: 개념의 여정', 1),
         '질문': good.replace('첫 문단이다.', '첫 문단일까?', 1),
         '물음표 없는 질문': good.replace('첫 문단이다.', '왜 이렇게 될까.', 1),
         '비유': good.replace('첫 문단이다.', '첫 문단이 이 틈에 선다.', 1),
         '압축': good.replace('- 항목 하나', '- 계약으로만, 약하다', 1),
         '단문': good.replace('이 장은 실제 사례를 들어 원리를 설명하는 첫 문단이다.', '판단은 쉽다. 값은 0 원이다.', 1),
         '긴 문단': good.replace('이유를 덧붙인다.', '이유를 덧붙인다. 셋째 문장이 이어진다. 넷째 문장이 이어진다. 다섯째 문장이 이어진다.', 1),
-        '목록으로 열기': good.replace('## 1장. 생겨난 이유\n\n', '## 1장. 생겨난 이유\n\n- 목록\n\n', 1),
+        '목록으로 열기': good.replace(f'## {heading("1장. 생겨난 이유")}\n\n', f'## {heading("1장. 생겨난 이유")}\n\n- 목록\n\n', 1),
         '연출': good.replace('첫 문단이다.', '첫 문단을 따라가 보자.', 1),
         '용어 꼴': good.replace('- **낱말**: 뜻', '낱말은 뜻', 1),
         'mermaid': good.replace('```flow', '```mermaid', 1),
@@ -387,7 +460,7 @@ def self_test():
     assert 'class="ig flow"' in page and 'flex-basis:40.00%' in page and '합계 1,000만 원' in page and 'mermaid' not in page
     assert '<dl class="terms">' in page and '<sup><a href="#src-1">' in page
     skill = open(os.path.join(HERE, '..', 'SKILL.md')).read()
-    listed = re.findall(r'^\| `## (.+?)` \|', skill, flags=re.M)
+    listed = re.findall(r'^\| ([^|`]+?) \| `## ', skill, flags=re.M)
     assert listed == CHAPTERS, f'SKILL.md 의 차례 표가 CHAPTERS 와 다르다: {listed}'
     print('ok')
 
