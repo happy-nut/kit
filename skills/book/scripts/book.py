@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """책 원고(Markdown)를 검사하고 고정 템플릿 HTML 로 렌더한다.
 
-사용: book.py check <원고.md> | book.py render <원고.md> <책.html> | book.py --self-test
+사용:
+  book.py check <원고.md> [대조표.json]
+  book.py render <원고.md> <대조표.json> <책.html>
+  book.py --self-test
 """
 import html
+import json
 import os
 import re
 import sys
@@ -28,6 +32,8 @@ BANNED = ['—', '결론적으로', '요약하면', '핵심은', '라고 할 수
           '떠올려 보자', '따라가 보자', '살펴보자', '알아보자', '눈여겨볼', '하나만 남긴다면', '<details', '여러분', '익숙한', '아시다시피']
 METAPHORS = ['판이 ', '판을 ', '판도', '판에서', '틈에', '틈을', '무대', '지형', '길목', '열쇠', '그림자', '민낯',
              '속살', '쥔다', '쥐고', '쥐는', '선다.', '게임 체인저', '양날의 검']
+VAGUE = ['잡힌다', '잡히고', '잡히는', '집계된다', '집계되고', '반영된다', '반영되고']
+MIN_ITEMS = 12
 MAX_SENTENCES = 4
 INFOGRAPHIC_CHAPTERS = ['3장. 가장 작은 사례', '4장. 구성 요소와 관계']
 FLOW = re.compile(r'^(.+?) -> (.+?)(?: : (.+))?$')
@@ -171,6 +177,9 @@ def check(text):
         for word in BANNED:
             if word in line:
                 errors.append(f'금지 표현 「{word.strip()}」: {line.strip()[:50]}')
+        for word in VAGUE:
+            if word in line:
+                errors.append(f'「{word}」 대신 누가 어떤 자료로 확인하는지 쓴다: {line.strip()[:50]}')
         for word in METAPHORS:
             if word in line:
                 errors.append(f'비유 낱말 「{word.strip()}」 대신 실제 이름이나 동사로 쓴다: {line.strip()[:50]}')
@@ -200,6 +209,23 @@ def check(text):
             lens = [len(re.sub(r'\s', '', s)) < SHORT for s in ss]
             if any(a and b for a, b in zip(lens, lens[1:])):
                 errors.append(f'{title}: 짧은 단문을 연달아 끊었다. 이어서 쓴다: {p[:40]}')
+    return errors
+
+
+def audit(text, checklist):
+    errors = []
+    items = checklist.get('items', [])
+    if len(items) < MIN_ITEMS:
+        errors.append(f'대조표: 항목이 {len(items)}개다. 독립 검수자가 {MIN_ITEMS}개 이상 만들어야 한다')
+    body = text.split('\n## 출처')[0].lower()
+    for item in items:
+        term = str(item.get('term', '')).strip()
+        if not term or not item.get('why') or not re.match(r'https?://', str(item.get('source', ''))):
+            errors.append(f'대조표: 「{term or "?"}」 에 term, why, 확인한 source URL 이 모두 있어야 한다')
+            continue
+        names = [term] + [str(a) for a in item.get('aliases', [])]
+        if not any(n.lower() in body for n in names if n.strip()):
+            errors.append(f'빠진 실무 핵심: 「{term}」 ({item["why"]})')
     return errors
 
 
@@ -332,6 +358,15 @@ def self_test():
     }
     for name, text in bad.items():
         assert check(text), f'{name} 을 거절하지 않았다'
+    terms = [{'term': f'낱말{i}', 'why': '실무 핵심', 'source': 'https://example.com'} for i in range(MIN_ITEMS)]
+    covered = good.replace('- **낱말**: 뜻을 한 문장으로 적는다.', '- **낱말**: 뜻을 한 문장으로 적는다. ' + ' '.join(t['term'] for t in terms))
+    assert audit(covered, {'items': terms}) == [], audit(covered, {'items': terms})
+    assert audit(good, {'items': terms}), '대조표 낱말이 빠졌는데 통과했다'
+    assert audit(covered, {'items': terms[:3]}), '대조표가 너무 작은데 통과했다'
+    assert audit(covered, {'items': terms[:-1] + [{'term': '낱말0', 'why': 'x'}]}), '출처 없는 항목이 통과했다'
+    alias = [dict(t, term='없는말', aliases=[t['term']]) if i == 0 else t for i, t in enumerate(terms)]
+    assert audit(covered, {'items': alias}) == [], '다른 표기로 나온 낱말을 못 찾았다'
+    assert check(good.replace('첫 문단이다.', '실적이 A 에게 잡힌다.', 1)), '모호한 측정 동사가 통과했다'
     custom = good.replace('```split', '```figure\n제목: 직접 그린 그림\n<svg viewBox="0 0 10 10"><rect class="box" width="5" height="5"/></svg>\n```\n\n```split', 1)
     assert check(custom) == [], check(custom)
     assert '<figure class="ig custom"><figcaption>직접 그린 그림</figcaption><svg' in render(custom)
@@ -348,19 +383,22 @@ def self_test():
 def main(argv):
     if argv == ['--self-test']:
         return self_test()
-    if len(argv) < 2 or argv[0] not in ('check', 'render'):
+    if not ((argv[:1] == ['check'] and len(argv) in (2, 3)) or (argv[:1] == ['render'] and len(argv) == 4)):
         sys.exit(__doc__)
     text = open(argv[1]).read()
     errors = check(text)
+    if len(argv) >= 3:
+        errors += audit(text, json.load(open(argv[2])))
     if errors:
         print('\n'.join(errors))
         sys.exit(1)
     if argv[0] == 'check':
         print('OK')
         return
-    os.makedirs(os.path.dirname(os.path.abspath(argv[2])), exist_ok=True)
-    open(argv[2], 'w').write(render(text))
-    print(f'OK {argv[2]}')
+    out = argv[3]
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    open(out, 'w').write(render(text))
+    print(f'OK {out}')
 
 
 if __name__ == '__main__':
