@@ -212,6 +212,15 @@ def check(text):
     return errors
 
 
+def mentions(body, name):
+    pattern = re.escape(name.strip().lower())
+    if re.match(r'[a-z0-9]', name.strip().lower()):
+        pattern = r'(?<![a-z0-9])' + pattern
+    if re.search(r'[a-z0-9]$', name.strip().lower()):
+        pattern += r'(?![a-z0-9])'
+    return re.search(pattern, body) is not None
+
+
 def audit(text, checklist):
     errors = []
     items = checklist.get('items', [])
@@ -224,7 +233,7 @@ def audit(text, checklist):
             errors.append(f'대조표: 「{term or "?"}」 에 term, why, 확인한 source URL 이 모두 있어야 한다')
             continue
         names = [term] + [str(a) for a in item.get('aliases', [])]
-        if not any(n.lower() in body for n in names if n.strip()):
+        if not any(mentions(body, n) for n in names if n.strip()):
             errors.append(f'빠진 실무 핵심: 「{term}」 ({item["why"]})')
     return errors
 
@@ -366,6 +375,9 @@ def self_test():
     assert audit(covered, {'items': terms[:-1] + [{'term': '낱말0', 'why': 'x'}]}), '출처 없는 항목이 통과했다'
     alias = [dict(t, term='없는말', aliases=[t['term']]) if i == 0 else t for i, t in enumerate(terms)]
     assert audit(covered, {'items': alias}) == [], '다른 표기로 나온 낱말을 못 찾았다'
+    edi = [dict(terms[0], term='EDI')] + terms[1:]
+    assert audit(covered.replace('뜻을 한 문장으로', '@media 규칙을 한 문장으로'), {'items': edi}), '다른 낱말 속 EDI 를 EDI 로 셌다'
+    assert audit(covered.replace('뜻을 한 문장으로', 'EDI자료를 한 문장으로'), {'items': edi}) == [], '한글 조사가 붙은 EDI 를 못 찾았다'
     assert check(good.replace('첫 문단이다.', '실적이 A 에게 잡힌다.', 1)), '모호한 측정 동사가 통과했다'
     custom = good.replace('```split', '```figure\n제목: 직접 그린 그림\n<svg viewBox="0 0 10 10"><rect class="box" width="5" height="5"/></svg>\n```\n\n```split', 1)
     assert check(custom) == [], check(custom)
