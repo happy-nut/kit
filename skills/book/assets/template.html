@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+:root {
+  --bg: #fbfaf7; --text: #24221f; --muted: #6f6a62; --line: #e6e1d8;
+  --accent: #2f5d50; --soft: #f1eee7; --code: #f4f1ea;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #18191b; --text: #e6e3dd; --muted: #9a958d; --line: #2e2f33;
+    --accent: #8cc2ad; --soft: #222326; --code: #222326; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.9 "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: break-word; -webkit-text-size-adjust: 100%; }
+.wrap { display: grid; grid-template-columns: 220px minmax(0, 680px); gap: 56px;
+  max-width: 1000px; margin: 0 auto; padding: 72px 24px 120px; }
+nav.toc { position: sticky; top: 48px; align-self: start; font-size: 14px; line-height: 1.6; }
+nav.toc summary { display: none; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; }
+nav.toc a { display: block; padding: 6px 0; color: var(--muted); text-decoration: none; }
+nav.toc a:hover { color: var(--accent); }
+header h1 { font: 700 34px/1.35 "Noto Serif KR", "AppleMyungjo", serif; margin: 0 0 20px; letter-spacing: -0.01em; }
+header .def { margin: 0 0 56px; padding: 0 0 32px; border-bottom: 1px solid var(--line);
+  color: var(--muted); font-size: 18px; }
+section { margin: 0 0 72px; scroll-margin-top: 24px; }
+h2 { font: 700 24px/1.4 "Noto Serif KR", "AppleMyungjo", serif; margin: 0 0 28px; }
+h2 .no { display: block; font: 600 13px/1 system-ui, sans-serif; color: var(--accent);
+  letter-spacing: 0.08em; margin-bottom: 10px; }
+h3 { font-size: 19px; margin: 40px 0 12px; }
+p { margin: 0 0 1.4em; }
+strong { font-weight: 700; }
+a { color: var(--accent); }
+sup a { text-decoration: none; font-size: 12px; padding: 0 1px; }
+ul, ol.list { padding-left: 1.3em; margin: 0 0 1.4em; }
+li { margin: 0 0 0.5em; }
+blockquote { margin: 0 0 1.4em; padding: 4px 0 4px 18px; border-left: 3px solid var(--line); color: var(--muted); }
+.table { overflow-x: auto; margin: 0 0 1.6em; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.6; }
+th, td { border-bottom: 1px solid var(--line); padding: 10px 12px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+pre { background: var(--code); padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 14px; line-height: 1.6; }
+pre.mermaid { background: var(--soft); text-align: center; }
+dl.terms { margin: 0; }
+dl.terms dt { font-weight: 700; margin-top: 14px; }
+dl.terms dd { margin: 2px 0 0; color: var(--text); }
+#src ol { padding-left: 1.3em; font-size: 15px; line-height: 1.7; }
+@media (max-width: 860px) {
+  .wrap { display: block; padding: 32px 16px 96px; }
+  nav.toc { position: static; margin: 0 0 40px; border: 1px solid var(--line); border-radius: 10px; padding: 4px 16px; }
+  nav.toc summary { display: block; cursor: pointer; padding: 10px 0; color: var(--muted); }
+  header h1 { font-size: 28px; }
+  section { margin-bottom: 56px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav class="toc"><details open><summary>차례</summary><ol>{{TOC}}</ol></details></nav>
+<main>
+<header><h1>{{TITLE}}</h1><p class="def">{{DEFINITION}}</p></header>
+{{BODY}}
+</main>
+</div>
+<script>
+if (window.matchMedia('(max-width: 860px)').matches) document.querySelector('nav.toc details').removeAttribute('open');
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+if (window.mermaid) mermaid.initialize({ startOnLoad: true, theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'neutral' });
+</script>
+</body>
+</html>
