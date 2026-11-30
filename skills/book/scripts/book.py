@@ -35,13 +35,19 @@ TEMPLATE_TITLE = ['생겨난 이유', '비슷한 것', '차이', '가장 작은 
 TITLE_WORDS = ['여정', '한눈에', '들여다', '속으로', '이야기', '모든 것', '비밀', '의 세계', '해부']
 ROAD = re.compile(r'길(\s|$|을|로|에|과|이다|이\s)')
 BANNED = ['—', '결론적으로', '요약하면', '핵심은', '라고 할 수 있다', '중요한 점은', '다양한', '혁신적인',
-          '떠올려 보자', '따라가 보자', '살펴보자', '알아보자', '눈여겨볼', '하나만 남긴다면', '<details', '여러분', '익숙한', '아시다시피']
+          '떠올려 보자', '따라가 보자', '살펴보자', '알아보자', '눈여겨볼', '하나만 남긴다면', '<details', '여러분', '익숙한', '아시다시피',
+          '라고 할 수 있습니다', '살펴보겠습니다', '알아보겠습니다', '따라가 보겠습니다', '떠올려 보겠습니다', '살펴봅시다', '알아봅시다',
+          '검수 의견', '실무자 검수', '독립 조사자', '대조표']
 METAPHORS = ['판이 ', '판을 ', '판도', '판에서', '틈에', '틈을', '무대', '지형', '길목', '열쇠', '그림자', '민낯',
-             '속살', '쥔다', '쥐고', '쥐는', '선다.', '게임 체인저', '양날의 검']
-VAGUE = ['잡힌다', '잡히고', '잡히는', '집계된다', '집계되고', '반영된다', '반영되고']
+             '속살', '쥔다', '쥡니다', '쥐고', '쥐는', '선다.', '섭니다.', '게임 체인저', '양날의 검']
+VAGUE = ['잡힌다', '잡힙니다', '잡히고', '잡히는', '집계된다', '집계됩니다', '집계되고', '반영된다', '반영됩니다', '반영되고']
+PLAIN_END = re.compile(r'(?<!니)다\)?(\s*(\[\d+\])+)?(\.|\s*\||$)')
+POLITE_END = re.compile(r'[가-힣]요\)?(\s*(\[\d+\])+)?(\.|\s*\||$)')
 MIN_ITEMS = 12
 MAX_SENTENCES = 4
-INFOGRAPHIC_CHAPTERS = ['3장. 가장 작은 사례', '4장. 구성 요소와 관계']
+INFOGRAPHIC_CHAPTERS = ['용어', '3장. 가장 작은 사례', '4장. 구성 요소와 관계']
+TERM = re.compile(r'- \*\*([^*]+)\*\*: (.+?) \((\d장(?:, \d장)*)\)$')
+GROUP_AFTER = 10
 FLOW = re.compile(r'^(.+?) -> (.+?)(?: : (.+))?$')
 SPLIT = re.compile(r'^(.+?) \| ([\d,.]+)$')
 
@@ -104,7 +110,9 @@ def check_figures(title, bs):
             errors.append(f'{title}: mermaid 대신 flow, split, figure 인포그래픽을 쓴다')
         try:
             if lang == 'flow':
-                parse_flow(rows)
+                for _, _, label in parse_flow(rows)[1]:
+                    if PLAIN_END.search(label) or POLITE_END.search(label):
+                        errors.append(f'{title}: 그림의 화살표 글은 「~합니다」나 명사로 끝낸다: {label}')
                 count += 1
             elif lang == 'split':
                 parse_split(rows)
@@ -191,14 +199,14 @@ def check(text):
         for word in METAPHORS:
             if word in line:
                 errors.append(f'비유 낱말 「{word.strip()}」 대신 실제 이름이나 동사로 쓴다: {line.strip()[:50]}')
+        if not line.lstrip().startswith('#') and (PLAIN_END.search(line) or POLITE_END.search(line)):
+            errors.append(f'문장은 「~습니다, ~합니다, ~입니다」로 끝낸다(한다체, 해요체 금지): {line.strip()[:50]}')
         if re.search(r', [가-힣]{1,4}다(\.|\s*\||$)', line):
             errors.append(f'쉼표로 끊은 압축 단정을 완결된 문장으로 쓴다: {line.strip()[:50]}')
     for (_, content), title in zip(sections, roles):
         bs = blocks(content)
         if title == '용어':
-            items = [l for k, b in bs for l in b]
-            if not items or any(not re.match(r'- \*\*[^*]+\*\*: \S', l) for l in items):
-                errors.append('용어: 모든 줄이 「- **낱말**: 정의」 꼴이어야 한다')
+            errors += check_terms(bs, sections)
         if title == '출처' and not bs:
             errors.append('출처: 비어 있다. 바깥 자료가 없으면 「바깥 자료 없음」이라고 쓴다')
         errors += check_figures(title, bs)
@@ -261,6 +269,50 @@ def check_titles(text, sections, roles):
                 if cap:
                     errors += heading_errors(f'{t} 그림 제목', cap)
     return errors
+
+
+def check_terms(bs, sections):
+    errors, terms = [], []
+    for k, b in bs:
+        if k == 'list':
+            for l in b:
+                m = TERM.match(l.strip())
+                if not m:
+                    errors.append(f'용어: 「- **낱말**: 정의. (N장)」 꼴이어야 한다. 괄호에는 이 낱말이 왜 있고 어떻게 동작하는지 푸는 장을 쓴다: {l.strip()[:50]}')
+                else:
+                    terms.append(m)
+        elif k not in ('heading', 'code', 'prose'):
+            errors.append('용어: 낱말은 목록, 묶음은 ### 소제목, 관계는 그림으로 쓴다')
+    if not terms:
+        return errors + ['용어: 낱말이 하나도 없다']
+    if len(terms) > GROUP_AFTER and sum(k == 'heading' for k, _ in bs) < 2:
+        errors.append(f'용어: 낱말이 {GROUP_AFTER}개를 넘으면 서로 관계있는 낱말끼리 ### 소제목으로 묶는다')
+    chapters = {NUMBERED.match(t).group(1): (t + '\n' + re.sub(r'```.*?```', '', c, flags=re.S)).lower()
+                for t, c in sections if NUMBERED.match(t)}
+    for m in terms:
+        for ref in re.findall(r'(\d)장', m.group(3)):
+            if not mentions(chapters.get(ref, ''), m.group(1).strip()):
+                errors.append(f'용어 「{m.group(1)}」: {ref}장에 이 낱말이 나오지 않는다. 이 낱말을 푸는 장을 가리킨다')
+    return errors
+
+
+def render_terms(bs):
+    out, items = [], []
+    def flush():
+        if items:
+            out.append('<dl class="terms">' + ''.join(items) + '</dl>')
+            items.clear()
+    for k, b in bs:
+        if k == 'list':
+            for l in b:
+                m = TERM.match(l.strip())
+                refs = ' '.join(f'<a href="#ch{n}">{n}장</a>' for n in re.findall(r'(\d)장', m.group(3)))
+                items.append(f'<dt>{inline(m.group(1))}</dt><dd>{inline(m.group(2))} <span class="see">{refs}</span></dd>')
+        else:
+            flush()
+            out.append(render_block(k, b))
+    flush()
+    return '\n'.join(out)
 
 
 def mentions(body, name):
@@ -359,15 +411,13 @@ def render(text):
     definition = ' '.join(l[2:].strip() for l in head.splitlines() if l.startswith('> '))
     toc, body = [], []
     for i, (t, content) in enumerate(sections):
-        sid = 'src' if t == '출처' else f'ch-{i}'
         m = re.match(r'(\d+장)\. (.+)', t)
+        sid = {'머리말': 'intro', '용어': 'terms', '출처': 'src'}.get(t) or f'ch{m.group(1)[:-1]}'
         label = f'<span class="no">{m.group(1)}</span>{html.escape(m.group(2))}' if m else html.escape(t)
         toc.append(f'<li><a href="#{sid}">{html.escape(t)}</a></li>')
         bs = blocks(content)
         if t == '용어':
-            inner = '<dl class="terms">' + ''.join(
-                f'<dt>{inline(m2.group(1))}</dt><dd>{inline(m2.group(2))}</dd>'
-                for k, b in bs for l in b for m2 in [re.match(r'- \*\*([^*]+)\*\*: (.+)', l)] if m2) + '</dl>'
+            inner = render_terms(bs)
         elif t == '출처':
             items = [re.sub(r'^\d+\. ', '', l.strip()) for k, b in bs for l in b]
             inner = '<ol>' + ''.join(f'<li id="src-{n}">{inline(it)}</li>' for n, it in enumerate(items, 1)) + '</ol>'
@@ -399,7 +449,8 @@ def heading(role):
 def sample():
     def chapter(c):
         if c == '용어':
-            return '- **낱말**: 뜻을 한 문장으로 적는다.\n\n'
+            return ('- **낱말**: 뜻을 한 문장으로 적습니다. (3장)\n- **수수료**: 대행사가 처방에 따라 받는 돈입니다. (5장)\n\n'
+                    '```flow\n제목: 낱말 사이의 관계\n낱말 -> 수수료 : 처방액에 수수료율을 곱함\n```\n\n')
         if c == '출처':
             return '1. [자료](https://example.com)\n\n'
         figure = ''
@@ -407,8 +458,8 @@ def sample():
             figure = '```split\n제목: 나뉜 돈\n단위: 만 원\n수수료 | 400\n남는 몫 | 600\n```\n\n'
         if c == '4장. 구성 요소와 관계':
             figure = '```flow\n회사 -> 대행사 : 수수료\n대행사 -> 의원 : 방문\n```\n\n'
-        return '이 장은 실제 사례를 들어 원리를 설명하는 첫 문단이다. 두 번째 문장은 앞 문장과 이어서 이유를 덧붙인다.\n\n- 항목 하나\n\n이어지는 문단은 조건이 달라질 때 결과가 어떻게 바뀌는지 설명한다 [1].\n\n' + figure
-    return '# 개념\n\n> 개념은 무엇인지 한 문장으로 정의한다.\n\n' + ''.join(f'## {heading(c)}\n\n{chapter(c)}' for c in CHAPTERS)
+        return '이 장은 실제 사례를 들어 원리를 설명하는 첫 문단입니다. 두 번째 문장은 앞 문장과 이어서 이유를 덧붙입니다.\n\n- 항목 하나\n\n이어지는 문단은 조건이 달라질 때 결과가 어떻게 바뀌는지 설명합니다 [1].\n\n' + figure
+    return '# 개념\n\n> 개념은 무엇인지 한 문장으로 정의합니다.\n\n' + ''.join(f'## {heading(c)}\n\n{chapter(c)}' for c in CHAPTERS)
 
 
 def self_test():
@@ -421,14 +472,14 @@ def self_test():
         '길 제목': good.replace(TITLES['5장. 원인과 결과'], '수수료가 처방으로 가는 길', 1),
         '길 그림 제목': good.replace('제목: 나뉜 돈', '제목: 낱말이 나가는 길', 1),
         '비유 그림 제목': good.replace('제목: 나뉜 돈', '제목: 개념의 여정', 1),
-        '질문': good.replace('첫 문단이다.', '첫 문단일까?', 1),
-        '물음표 없는 질문': good.replace('첫 문단이다.', '왜 이렇게 될까.', 1),
-        '비유': good.replace('첫 문단이다.', '첫 문단이 이 틈에 선다.', 1),
-        '압축': good.replace('- 항목 하나', '- 계약으로만, 약하다', 1),
-        '단문': good.replace('이 장은 실제 사례를 들어 원리를 설명하는 첫 문단이다.', '판단은 쉽다. 값은 0 원이다.', 1),
-        '긴 문단': good.replace('이유를 덧붙인다.', '이유를 덧붙인다. 셋째 문장이 이어진다. 넷째 문장이 이어진다. 다섯째 문장이 이어진다.', 1),
+        '질문': good.replace('첫 문단입니다.', '첫 문단일까?', 1),
+        '물음표 없는 질문': good.replace('첫 문단입니다.', '왜 이렇게 될까.', 1),
+        '비유': good.replace('첫 문단입니다.', '첫 문단이 이 틈에 섭니다.', 1),
+        '압축': good.replace('- 항목 하나', '- 계약으로만, 약합니다', 1),
+        '단문': good.replace('이 장은 실제 사례를 들어 원리를 설명하는 첫 문단입니다.', '판단은 쉽습니다. 값은 0원입니다.', 1),
+        '긴 문단': good.replace('이유를 덧붙입니다.', '이유를 덧붙입니다. 셋째 문장이 이어집니다. 넷째 문장이 이어집니다. 다섯째 문장이 이어집니다.', 1),
         '목록으로 열기': good.replace(f'## {heading("1장. 생겨난 이유")}\n\n', f'## {heading("1장. 생겨난 이유")}\n\n- 목록\n\n', 1),
-        '연출': good.replace('첫 문단이다.', '첫 문단을 따라가 보자.', 1),
+        '연출': good.replace('첫 문단입니다.', '첫 문단을 따라가 보자.', 1),
         '용어 꼴': good.replace('- **낱말**: 뜻', '낱말은 뜻', 1),
         'mermaid': good.replace('```flow', '```mermaid', 1),
         '인포그래픽 없음': good.replace('```split', '```text', 1),
@@ -436,12 +487,26 @@ def self_test():
         'split 꼴': good.replace('남는 몫 | 600', '남는 몫 육백', 1),
         'figure 색값': good.replace('```split', '```figure\n<svg viewBox="0 0 10 10"><rect style="fill:#ff0000"/></svg>\n```\n\n```split', 1),
         'figure 스크립트': good.replace('```split', '```figure\n<div><script>x()</script></div>\n```\n\n```split', 1),
+        '니다체 연출': good.replace('첫 문단입니다.', '첫 문단을 살펴보겠습니다.', 1),
+        '작업 과정': good.replace('첫 문단입니다.', '첫 문단이라는 것이 실무자 검수 의견입니다.', 1),
+        '한다체': good.replace('첫 문단입니다.', '첫 문단이다.', 1),
+        '한다체 출처': good.replace('설명합니다 [1].', '설명한다 [1].', 1),
+        '해요체': good.replace('첫 문단입니다.', '첫 문단이에요.', 1),
+        '한다체 목록': good.replace('- 항목 하나', '- 항목 하나를 둔다', 1),
+        '한다체 그림': good.replace('회사 -> 대행사 : 수수료', '회사 -> 대행사 : 수수료를 준다', 1),
+        '장 안내 없는 용어': good.replace('적습니다. (3장)', '적습니다.', 1),
+        '엉뚱한 장 안내': good.replace('돈입니다. (5장)', '돈입니다. (5장, 6장)', 1),
+        '관계 그림 없는 용어': good.replace('```flow\n제목: 낱말 사이의 관계\n낱말 -> 수수료 : 처방액에 수수료율을 곱함\n```\n\n', '', 1),
+        '묶지 않은 용어': good.replace('- **수수료**', ''.join(f'- **낱말{i}**: 뜻입니다. (3장)\n' for i in range(GROUP_AFTER)) + '- **수수료**', 1),
         'figure viewBox': good.replace('```split', '```figure\n<svg width="10"><rect class="box"/></svg>\n```\n\n```split', 1),
     }
     for name, text in bad.items():
         assert check(text), f'{name} 을 거절하지 않았다'
+    latin = good.replace('- **수수료**', '- **EDI 자료**: 의원이 뽑은 처방 통계입니다. (5장)\n- **수수료**', 1).replace(
+        TITLES['5장. 원인과 결과'], 'EDI 자료와 개념의 수수료', 1)
+    assert check(latin) == [], check(latin)
     terms = [{'term': f'낱말{i}', 'why': '실무 핵심', 'source': 'https://example.com'} for i in range(MIN_ITEMS)]
-    covered = good.replace('- **낱말**: 뜻을 한 문장으로 적는다.', '- **낱말**: 뜻을 한 문장으로 적는다. ' + ' '.join(t['term'] for t in terms))
+    covered = good.replace('- **낱말**: 뜻을 한 문장으로 적습니다.', '- **낱말**: 뜻을 한 문장으로 적습니다. ' + ' '.join(t['term'] for t in terms))
     assert audit(covered, {'items': terms}) == [], audit(covered, {'items': terms})
     assert audit(good, {'items': terms}), '대조표 낱말이 빠졌는데 통과했다'
     assert audit(covered, {'items': terms[:3]}), '대조표가 너무 작은데 통과했다'
@@ -451,7 +516,7 @@ def self_test():
     edi = [dict(terms[0], term='EDI')] + terms[1:]
     assert audit(covered.replace('뜻을 한 문장으로', '@media 규칙을 한 문장으로'), {'items': edi}), '다른 낱말 속 EDI 를 EDI 로 셌다'
     assert audit(covered.replace('뜻을 한 문장으로', 'EDI자료를 한 문장으로'), {'items': edi}) == [], '한글 조사가 붙은 EDI 를 못 찾았다'
-    assert check(good.replace('첫 문단이다.', '실적이 A 에게 잡힌다.', 1)), '모호한 측정 동사가 통과했다'
+    assert check(good.replace('첫 문단입니다.', '실적이 A 에게 잡힙니다.', 1)), '모호한 측정 동사가 통과했다'
     custom = good.replace('```split', '```figure\n제목: 직접 그린 그림\n<svg viewBox="0 0 10 10"><rect class="box" width="5" height="5"/></svg>\n```\n\n```split', 1)
     assert check(custom) == [], check(custom)
     assert '<figure class="ig custom"><figcaption>직접 그린 그림</figcaption><svg' in render(custom)
