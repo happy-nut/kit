@@ -126,6 +126,11 @@ def check_figures(title, bs):
         errors.append(f'{title}: flow, split, figure 인포그래픽이 하나 이상 있어야 한다')
     return errors
 SHORT = 12
+MAX_CHARS = 80
+MAX_CLAUSES = 4
+MAX_TITLE = 30
+CLAUSE = re.compile(r'[가-힣](고|며|는데|지만|어서|아서|해서|므로|면서|거나|으면|려면|면|어도|아도|해도|더라도)(\s|,)')
+ORDINALS = ['첫', '둘', '셋', '넷', '다섯', '여섯', '일곱']
 
 
 def split_sections(text):
@@ -210,6 +215,9 @@ def check(text):
         if title == '출처' and not bs:
             errors.append('출처: 비어 있다. 바깥 자료가 없으면 「바깥 자료 없음」이라고 쓴다')
         errors += check_figures(title, bs)
+        if title in PROSE_CHAPTERS or title == '용어':
+            for s in readable_units(title, bs):
+                errors += sentence_errors(title, s)
         if title not in PROSE_CHAPTERS:
             continue
         if not bs or bs[0][0] != 'prose':
@@ -247,6 +255,50 @@ def heading_errors(where, name):
     return out
 
 
+def size(s):
+    return len(re.sub(r'\s|\[\d+\]', '', s))
+
+
+def outside_parens(s):
+    out, depth = [], 0
+    for ch in s:
+        depth += ch == '('
+        if not depth:
+            out.append(ch)
+        depth = max(0, depth - (ch == ')'))
+    return ''.join(out)
+
+
+def sentence_errors(where, s):
+    errors = []
+    if size(s) > MAX_CHARS:
+        errors.append(f'{where}: 문장이 {size(s)}자다. {MAX_CHARS}자 안으로 나눈다. 생각이 둘이면 둘로, 괄호 풀이가 길면 풀이를 다음 문장으로: {s[:40]}')
+    joins = len(CLAUSE.findall(outside_parens(s)))
+    if joins >= MAX_CLAUSES:
+        errors.append(f'{where}: 절을 {joins}번 이었다. 한 문장에 잇는 말은 둘까지, 나머지는 문장을 나눈다: {s[:40]}')
+    return errors
+
+
+def readable_units(title, bs):
+    for k, b in bs:
+        if k == 'prose':
+            yield from sentence_list(' '.join(b))
+        elif k == 'list':
+            for line in b:
+                item = re.sub(r'^\s*([-*]|\d+\.)\s+(\*\*[^*]+\*\*: )?', '', line)
+                item = re.sub(r'\s*\((\d장(, \d장)*)\)$', '', item)
+                yield from sentence_list(item)
+
+
+def check_order(title, content):
+    errors = []
+    for o in ORDINALS:
+        intro = re.search(rf'^{o}째로,', content, flags=re.M)
+        if intro and re.search(rf'{o}째(나|\s*조건)', content[:intro.start()]):
+            errors.append(f'{title}: 「{o}째」 조건을 「{o}째로,」 문단보다 먼저 가리킨다. 번호 대신 내용을 몇 낱말로 쓰거나 소개한 뒤에 가리킨다')
+    return errors
+
+
 def check_titles(text, sections, roles):
     head = split_sections(text)[0]
     concept = re.search(r'^# (.+)$', head, flags=re.M)
@@ -263,6 +315,9 @@ def check_titles(text, sections, roles):
         if not any(w in name for w in words):
             errors.append(f'{t}: 장 제목에 책 제목이나 용어 절의 낱말이 하나도 없다. 무엇에 관한 장인지 이름으로 쓴다')
         errors += heading_errors(t, name)
+        if size(name) > MAX_TITLE:
+            errors.append(f'{t}: 장 제목이 {size(name)}자다. {MAX_TITLE}자 안으로 줄인다. 휴대폰에서 세 줄이 넘으면 훑어 읽을 수 없다')
+        errors += check_order(t, content)
         for k, b in blocks(content):
             if k == 'code':
                 cap = figure_title(fence(b)[1])[0]
@@ -297,13 +352,25 @@ def check_terms(bs, sections):
 
 
 def render_terms(bs):
-    out, items = [], []
+    out, items, group = [], [], None
     def flush():
         if items:
             out.append('<dl class="terms">' + ''.join(items) + '</dl>')
             items.clear()
+    def close():
+        nonlocal group
+        flush()
+        if group:
+            name, start = group
+            n = sum(p.count('<dt>') for p in out[start:])
+            out.insert(start, f'<details class="tg" open><summary><span>{name}</span><small>{n}개</small></summary>')
+            out.append('</details>')
+            group = None
     for k, b in bs:
-        if k == 'list':
+        if k == 'heading':
+            close()
+            group = (inline(b[0].lstrip('#').strip()), len(out))
+        elif k == 'list':
             for l in b:
                 m = TERM.match(l.strip())
                 refs = ' '.join(f'<a href="#ch{n}">{n}장</a>' for n in re.findall(r'(\d)장', m.group(3)))
@@ -311,7 +378,7 @@ def render_terms(bs):
         else:
             flush()
             out.append(render_block(k, b))
-    flush()
+    close()
     return '\n'.join(out)
 
 
@@ -372,7 +439,8 @@ def render_block(k, b):
     if k == 'table':
         rows = [[c.strip() for c in l.strip().strip('|').split('|')] for l in b if not re.match(r'^\|[\s|:-]+\|$', l.strip())]
         head = ''.join(f'<th>{inline(c)}</th>' for c in rows[0])
-        body = ''.join('<tr>' + ''.join(f'<td>{inline(c)}</td>' for c in r) + '</tr>' for r in rows[1:])
+        labels = [html.escape(re.sub(r'[`*]', '', c)) for c in rows[0]]
+        body = ''.join('<tr>' + ''.join(f'<td data-label="{h}">{inline(c)}</td>' for h, c in zip(labels, r)) + '</tr>' for r in rows[1:])
         return f'<div class="table"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>'
     return f'<p>{inline(" ".join(l.strip() for l in b))}</p>'
 
@@ -498,6 +566,11 @@ def self_test():
         '엉뚱한 장 안내': good.replace('돈입니다. (5장)', '돈입니다. (5장, 6장)', 1),
         '관계 그림 없는 용어': good.replace('```flow\n제목: 낱말 사이의 관계\n낱말 -> 수수료 : 처방액에 수수료율을 곱함\n```\n\n', '', 1),
         '묶지 않은 용어': good.replace('- **수수료**', ''.join(f'- **낱말{i}**: 뜻입니다. (3장)\n' for i in range(GROUP_AFTER)) + '- **수수료**', 1),
+        '긴 문장': good.replace('첫 문단입니다.', '첫 문단이며 제약사가 대행사와 계약을 맺어 병원과 의원을 찾아가 처방을 받는 영업을 맡기고 처방액에 수수료율을 곱한 돈을 매달 정산해 주는 구조를 처음부터 끝까지 설명합니다.', 1),
+        '이음 많은 문장': good.replace('첫 문단입니다.', '첫 문단이고 회사가 맡기면 대행사가 찾아가고 의원이 처방해서 돈이 나옵니다.', 1),
+        '긴 용어 정의': good.replace('뜻을 한 문장으로 적습니다.', '뜻을 한 문장으로 적되 이 낱말이 실무에서 어떤 자료로 확인되고 누가 그 자료를 만들며 언제 정산에 쓰이는지와 규제 당국이 그 자료를 어떤 법 조항으로 들여다보는지까지 모두 한 문장 안에 몰아서 적습니다.', 1),
+        '긴 장 제목': good.replace(TITLES['5장. 원인과 결과'], '처방이 늘어날수록 대행사가 받는 수수료가 늘어나는 개념의 원인과 그 결과로 바뀌는 회사의 영업 구조', 1),
+        '소개 전 번호 조건': good.replace(f'## {heading("1장. 생겨난 이유")}\n\n', f'## {heading("1장. 생겨난 이유")}\n\n셋째 조건이 빠지면 결과가 달라지는 이유를 설명합니다.\n\n셋째로, 처방이 늘어야 수수료가 생깁니다.\n\n', 1),
         'figure viewBox': good.replace('```split', '```figure\n<svg width="10"><rect class="box"/></svg>\n```\n\n```split', 1),
     }
     for name, text in bad.items():

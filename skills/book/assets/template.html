@@ -91,18 +91,66 @@ dl.terms .see a { font-size: 13px; font-weight: 600; text-decoration: none; padd
   header h1 { font-size: 28px; }
   section { margin-bottom: 56px; }
 }
+@media (max-width: 860px) {
+  figure.ig { margin-left: -16px; margin-right: -16px; border-radius: 0; padding: 20px 16px; }
+  h2 { font-size: 21px; line-height: 1.45; text-wrap: balance; margin-bottom: 24px; }
+  dl.terms dt { margin-top: 18px; }
+}
+@media (max-width: 600px) {
+  .table table, .table tbody, .table tr, .table td { display: block; width: auto; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .table tr { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 6px; margin: 0 0 12px; }
+  .table td { border: 0; padding: 0 0 10px; }
+  .table td::before { content: attr(data-label); display: block; font-size: 13px; font-weight: 600; color: var(--muted); line-height: 1.5; }
+  .table td:first-child { font-weight: 700; font-size: 16px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+}
+details.tg { border-top: 1px solid var(--line); }
+details.tg:last-of-type { border-bottom: 1px solid var(--line); }
+details.tg > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style: none;
+  padding: 14px 0; font-size: 19px; font-weight: 700; }
+details.tg > summary::-webkit-details-marker { display: none; }
+details.tg > summary::after { content: "+"; margin-left: auto; color: var(--accent); font-weight: 400; font-size: 22px; line-height: 1; }
+details.tg[open] > summary::after { content: "−"; }
+details.tg > summary small { font-size: 13px; font-weight: 600; color: var(--muted); }
+details.tg > dl.terms { padding: 0 0 20px; }
+details.tg > dl.terms dt:first-child { margin-top: 0; }
+a.here { display: none; }
+@media (max-width: 860px) {
+  body { line-height: 1.8; }
+  a.here:not([hidden]) { display: flex; position: fixed; top: 0; left: 0; right: 0; z-index: 10; align-items: center; gap: 8px;
+    height: 40px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--line);
+    font-size: 13.5px; color: var(--muted); text-decoration: none; }
+  a.here span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  a.here::after { content: "차례"; margin-left: auto; flex: none; color: var(--accent); font-weight: 600; }
+  section { scroll-margin-top: 52px; }
+}
 </style>
 </head>
 <body>
+<a class="here" href="#toc" hidden><span></span></a>
 <div class="wrap">
-<nav class="toc"><details open><summary>차례</summary><ol>{{TOC}}</ol></details></nav>
+<nav class="toc" id="toc"><details open><summary>차례</summary><ol>{{TOC}}</ol></details></nav>
 <main>
 <header><h1>{{TITLE}}</h1><p class="def">{{DEFINITION}}</p></header>
 {{BODY}}
 </main>
 </div>
 <script>
-if (window.matchMedia('(max-width: 860px)').matches) document.querySelector('nav.toc details').removeAttribute('open');
+if (window.matchMedia('(max-width: 860px)').matches) for (const d of document.querySelectorAll('nav.toc details, details.tg')) d.removeAttribute('open');
+(() => {
+  const bar = document.querySelector('a.here'), label = bar.querySelector('span'), toc = document.querySelector('nav.toc');
+  const heads = [...document.querySelectorAll('section h2')];
+  const update = () => {
+    if (toc.getBoundingClientRect().bottom > 0) { bar.hidden = true; return; }
+    let cur = null;
+    for (const h of heads) if (h.getBoundingClientRect().top < 60) cur = h;
+    if (!cur) { bar.hidden = true; return; }
+    label.textContent = cur.textContent.replace(/^(\d+장)/, '$1 · ');
+    bar.hidden = false;
+  };
+  addEventListener('scroll', update, { passive: true }); update();
+  bar.addEventListener('click', () => toc.querySelector('details').setAttribute('open', ''));
+})();
 </script>
 </body>
 </html>
