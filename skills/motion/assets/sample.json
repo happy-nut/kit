@@ -1,0 +1,73 @@
+{
+  "title": "프롬프트 캐싱",
+  "reader": "Claude API 로 서비스를 만드는 개발자",
+  "definition": "요청마다 똑같이 보내는 앞부분을 서버에 저장해 두고, 다음 요청에서는 싸고 빠르게 다시 읽는 기능입니다.",
+  "sources": [
+    {"id": 1, "label": "Prompt caching 문서", "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"},
+    {"id": 2, "label": "Pricing 문서", "url": "https://platform.claude.com/docs/en/about-claude/pricing"}
+  ],
+  "scenes": [
+    {"slot": "intro", "captions": ["긴 시스템 프롬프트를 매번 보내는 서비스라면 비용이 크게 달라집니다."]},
+    {"slot": "why", "heading": "매 요청마다 다시 읽는 10만 토큰",
+     "visual": {"kind": "steps", "items": [
+       {"label": "문서와 지시를 담은 첫 요청", "value": "10만 토큰"},
+       {"label": "같은 앞부분에 질문만 바꾼 둘째 요청", "value": "10만 토큰"},
+       {"label": "셋째 요청도 같은 앞부분을 다시 처리", "value": "10만 토큰"}]},
+     "captions": [
+       "문서 10만 토큰을 앞에 붙여 질문하는 서비스입니다 (가정).",
+       "둘째 요청은 질문만 다른데 앞부분 10만 토큰을 다시 냅니다.",
+       "요청이 늘수록 같은 앞부분 값을 계속 내게 됩니다."]},
+    {"slot": "example", "heading": "Sonnet 5.5 의 10만 토큰 값",
+     "visual": {"kind": "bars", "digits": 2, "unit": "달러, 10만 토큰 한 번", "items": [
+       {"label": "캐시 없음", "value": 0.2},
+       {"label": "캐시 쓰기", "value": 0.25},
+       {"label": "캐시 읽기", "value": 0.01}]},
+     "captions": [
+       "캐시 없이 보내면 10만 토큰에 0.20달러입니다 [2].",
+       "처음 저장할 때는 캐시 쓰기라서 0.25달러로 조금 더 냅니다 [2].",
+       "다음부터는 캐시 읽기라서 0.01달러만 냅니다 [2]."]},
+    {"slot": "structure", "heading": "세 단계로 쌓이는 접두부",
+     "visual": {"kind": "flow", "nodes": ["tools", "system", "messages", "캐시 항목"], "edges": [
+       {"from": "tools", "to": "system", "label": "1번째"},
+       {"from": "system", "to": "messages", "label": "2번째"},
+       {"from": "messages", "to": "캐시 항목", "label": "cache_control"}]},
+     "captions": [
+       "접두부는 tools 다음에 system 순서로 쌓입니다 [1].",
+       "그 뒤에 messages 가 붙어 하나의 앞부분이 됩니다 [1].",
+       "cache_control 을 단 곳까지 저장되고, 이 중단점은 4개까지 둡니다 [1]."]},
+    {"slot": "cause", "heading": "tools 를 바꾸면 캐시가 모두 무효",
+     "visual": {"kind": "remove", "nodes": ["tools", "system", "messages", "캐시 읽기"], "edges": [
+       {"from": "tools", "to": "system"},
+       {"from": "system", "to": "messages"},
+       {"from": "messages", "to": "캐시 읽기"}],
+      "remove": "tools", "before": "앞부분이 같으면 캐시를 읽습니다", "after": "다음 요청은 처음부터 다시 저장합니다"},
+     "captions": [
+       "앞부분이 글자 하나까지 같아야 캐시를 읽습니다.",
+       "tools 정의를 바꾸면 세 단계가 모두 무효가 됩니다 [1].",
+       "그래서 다음 요청은 캐시 쓰기 값을 다시 냅니다."]},
+    {"slot": "compare", "heading": "5분 TTL 과 1시간 TTL",
+     "visual": {"kind": "compare", "columns": ["캐시 없음", "5분 TTL", "1시간 TTL"], "pick": 1, "rows": [
+       {"criterion": "저장 값", "cells": ["기본값", "1.25배", "2배"]},
+       {"criterion": "읽기 값", "cells": ["기본값", "0.1배", "0.1배"]},
+       {"criterion": "본전", "cells": ["해당 없음", "읽기 1번 뒤", "읽기 2번 뒤"]}]},
+     "captions": [
+       "저장 값은 5분 TTL 이 1.25배, 1시간 TTL 이 2배입니다 [2].",
+       "읽기 값은 대부분 모델에서 기본값의 0.1배입니다 [2].",
+       "그래서 5분은 한 번, 1시간은 두 번 읽으면 본전입니다 [2]."]},
+    {"slot": "principle", "heading": "바뀌지 않는 것을 앞에 두기",
+     "visual": {"kind": "points", "items": [
+       {"title": "고정된 것을 앞에", "detail": "질문처럼 매번 바뀌는 내용은 맨 뒤에 둡니다."},
+       {"title": "다시 읽을 것만 저장", "detail": "한 번만 쓰는 앞부분은 캐시 쓰기 값만 더 냅니다."}]},
+     "captions": [
+       "바뀌는 내용을 뒤에 두어야 앞부분이 그대로 남습니다.",
+       "응답의 cache_read_input_tokens 로 실제로 읽었는지 확인합니다."]},
+    {"slot": "unknown", "heading": "모델마다 다른 최소 길이와 읽기 값",
+     "visual": {"kind": "points", "items": [
+       {"title": "최소 길이", "detail": "512 토큰보다 짧으면 표시해도 저장되지 않는 모델이 있습니다."},
+       {"title": "읽기 값의 예외", "detail": "Sonnet 5.5 는 0.05배라서 쓰는 모델의 가격표를 봐야 합니다."}]},
+     "captions": [
+       "최소 길이는 모델마다 512 토큰에서 4,096 토큰까지 다릅니다 [1].",
+       "읽기 값도 모델마다 예외가 있어 가격표를 확인해야 합니다 [2]."]},
+    {"slot": "sources", "captions": ["숫자는 모두 2026년 12월에 읽은 공식 문서에서 가져왔습니다."]}
+  ]
+}
