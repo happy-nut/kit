@@ -1,0 +1,10 @@
+{"concept": "프롬프트 캐싱", "items": [
+  {"term": "cache_control", "aliases": [], "why": "캐시할 곳을 표시하는 필드", "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"},
+  {"term": "TTL", "aliases": ["수명"], "why": "5분과 1시간 중 고른다", "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"},
+  {"term": "캐시 쓰기", "aliases": ["cache write"], "why": "처음 저장할 때 더 비싸다", "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+  {"term": "캐시 읽기", "aliases": ["cache hit"], "why": "다시 읽을 때 싸다", "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+  {"term": "접두부", "aliases": ["prefix"], "why": "tools, system, messages 순서로 쌓인다", "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"},
+  {"term": "중단점", "aliases": ["breakpoint"], "why": "4개까지 둘 수 있다", "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"},
+  {"term": "최소 길이", "aliases": [], "why": "짧은 프롬프트는 저장되지 않는다", "source": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"},
+  {"term": "cache_read_input_tokens", "aliases": [], "why": "응답에서 읽은 양을 확인한다", "source": "https://platform.claude.com/docs/en/about-claude/pricing"}
+]}
