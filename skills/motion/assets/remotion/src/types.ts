@@ -13,7 +13,7 @@ export type Visual =
   | {kind: 'points'; items: {title: string; detail: string}[]}
   | {kind: 'sources'; items: {id: number; label: string; url: string}[]};
 
-export type Caption = {text: string; from: number; dur: number};
+export type Caption = {text: string; who: 'host' | 'guest'; from: number; dur: number};
 
 export type Scene = {
   index: number;
@@ -21,6 +21,7 @@ export type Scene = {
   from: number;
   dur: number;
   captions: Caption[];
+  beats: number[];
   visual: Visual;
 };
 
@@ -29,5 +30,7 @@ export type Props = {
   definition: string;
   fps: number;
   total: number;
+  speakers: Record<'host' | 'guest', string>;
+  audio: string | null;
   scenes: Scene[];
 };
