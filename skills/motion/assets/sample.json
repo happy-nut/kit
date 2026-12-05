@@ -1,73 +1,424 @@
 {
   "title": "프롬프트 캐싱",
-  "reader": "Claude API 로 서비스를 만드는 개발자",
-  "definition": "요청마다 똑같이 보내는 앞부분을 서버에 저장해 두고, 다음 요청에서는 싸고 빠르게 다시 읽는 기능입니다.",
+  "reader": "Claude API 로 서비스를 처음 만드는 개발자",
+  "definition": "매번 똑같이 보내는 앞부분을 서버가 저장해 두고, 다음 요청에서는 싸고 빠르게 다시 읽는 기능입니다.",
   "sources": [
-    {"id": 1, "label": "Prompt caching 문서", "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"},
-    {"id": 2, "label": "Pricing 문서", "url": "https://platform.claude.com/docs/en/about-claude/pricing"}
+    {
+      "id": 1,
+      "label": "Prompt caching 문서",
+      "url": "https://platform.claude.com/docs/en/build-with-claude/prompt-caching"
+    },
+    {
+      "id": 2,
+      "label": "Pricing 문서",
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing"
+    }
   ],
   "scenes": [
-    {"slot": "intro", "captions": ["긴 시스템 프롬프트를 매번 보내는 서비스라면 비용이 크게 달라집니다."]},
-    {"slot": "why", "heading": "매 요청마다 다시 읽는 10만 토큰",
-     "visual": {"kind": "steps", "items": [
-       {"label": "문서와 지시를 담은 첫 요청", "value": "10만 토큰"},
-       {"label": "같은 앞부분에 질문만 바꾼 둘째 요청", "value": "10만 토큰"},
-       {"label": "셋째 요청도 같은 앞부분을 다시 처리", "value": "10만 토큰"}]},
-     "captions": [
-       "문서 10만 토큰을 앞에 붙여 질문하는 서비스입니다 (가정).",
-       "둘째 요청은 질문만 다른데 앞부분 10만 토큰을 다시 냅니다.",
-       "요청이 늘수록 같은 앞부분 값을 계속 내게 됩니다."]},
-    {"slot": "example", "heading": "Sonnet 5.5 의 10만 토큰 값",
-     "visual": {"kind": "bars", "digits": 2, "unit": "달러, 10만 토큰 한 번", "items": [
-       {"label": "캐시 없음", "value": 0.2},
-       {"label": "캐시 쓰기", "value": 0.25},
-       {"label": "캐시 읽기", "value": 0.01}]},
-     "captions": [
-       "캐시 없이 보내면 10만 토큰에 0.20달러입니다 [2].",
-       "처음 저장할 때는 캐시 쓰기라서 0.25달러로 조금 더 냅니다 [2].",
-       "다음부터는 캐시 읽기라서 0.01달러만 냅니다 [2]."]},
-    {"slot": "structure", "heading": "세 단계로 쌓이는 접두부",
-     "visual": {"kind": "flow", "nodes": ["tools", "system", "messages", "캐시 항목"], "edges": [
-       {"from": "tools", "to": "system", "label": "1번째"},
-       {"from": "system", "to": "messages", "label": "2번째"},
-       {"from": "messages", "to": "캐시 항목", "label": "cache_control"}]},
-     "captions": [
-       "접두부는 tools 다음에 system 순서로 쌓입니다 [1].",
-       "그 뒤에 messages 가 붙어 하나의 앞부분이 됩니다 [1].",
-       "cache_control 을 단 곳까지 저장되고, 이 중단점은 4개까지 둡니다 [1]."]},
-    {"slot": "cause", "heading": "tools 를 바꾸면 캐시가 모두 무효",
-     "visual": {"kind": "remove", "nodes": ["tools", "system", "messages", "캐시 읽기"], "edges": [
-       {"from": "tools", "to": "system"},
-       {"from": "system", "to": "messages"},
-       {"from": "messages", "to": "캐시 읽기"}],
-      "remove": "tools", "before": "앞부분이 같으면 캐시를 읽습니다", "after": "다음 요청은 처음부터 다시 저장합니다"},
-     "captions": [
-       "앞부분이 글자 하나까지 같아야 캐시를 읽습니다.",
-       "tools 정의를 바꾸면 세 단계가 모두 무효가 됩니다 [1].",
-       "그래서 다음 요청은 캐시 쓰기 값을 다시 냅니다."]},
-    {"slot": "compare", "heading": "5분 TTL 과 1시간 TTL",
-     "visual": {"kind": "compare", "columns": ["캐시 없음", "5분 TTL", "1시간 TTL"], "pick": 1, "rows": [
-       {"criterion": "저장 값", "cells": ["기본값", "1.25배", "2배"]},
-       {"criterion": "읽기 값", "cells": ["기본값", "0.1배", "0.1배"]},
-       {"criterion": "본전", "cells": ["해당 없음", "읽기 1번 뒤", "읽기 2번 뒤"]}]},
-     "captions": [
-       "저장 값은 5분 TTL 이 1.25배, 1시간 TTL 이 2배입니다 [2].",
-       "읽기 값은 대부분 모델에서 기본값의 0.1배입니다 [2].",
-       "그래서 5분은 한 번, 1시간은 두 번 읽으면 본전입니다 [2]."]},
-    {"slot": "principle", "heading": "바뀌지 않는 것을 앞에 두기",
-     "visual": {"kind": "points", "items": [
-       {"title": "고정된 것을 앞에", "detail": "질문처럼 매번 바뀌는 내용은 맨 뒤에 둡니다."},
-       {"title": "다시 읽을 것만 저장", "detail": "한 번만 쓰는 앞부분은 캐시 쓰기 값만 더 냅니다."}]},
-     "captions": [
-       "바뀌는 내용을 뒤에 두어야 앞부분이 그대로 남습니다.",
-       "응답의 cache_read_input_tokens 로 실제로 읽었는지 확인합니다."]},
-    {"slot": "unknown", "heading": "모델마다 다른 최소 길이와 읽기 값",
-     "visual": {"kind": "points", "items": [
-       {"title": "최소 길이", "detail": "512 토큰보다 짧으면 표시해도 저장되지 않는 모델이 있습니다."},
-       {"title": "읽기 값의 예외", "detail": "Sonnet 5.5 는 0.05배라서 쓰는 모델의 가격표를 봐야 합니다."}]},
-     "captions": [
-       "최소 길이는 모델마다 512 토큰에서 4,096 토큰까지 다릅니다 [1].",
-       "읽기 값도 모델마다 예외가 있어 가격표를 확인해야 합니다 [2]."]},
-    {"slot": "sources", "captions": ["숫자는 모두 2026년 12월에 읽은 공식 문서에서 가져왔습니다."]}
+    {
+      "slot": "intro",
+      "lines": [
+        {
+          "who": "host",
+          "say": "오늘은 프롬프트 캐싱 얘기예요. 이름부터 좀 어렵지 않아요?"
+        },
+        {
+          "who": "guest",
+          "say": "한 문장으로 하면, 매번 똑같이 보내는 앞부분을 서버가 기억해 두는 기능이에요."
+        }
+      ]
+    },
+    {
+      "slot": "why",
+      "heading": "질문마다 다시 보내는 사내 문서",
+      "visual": {
+        "kind": "steps",
+        "items": [
+          {
+            "label": "사내 문서 + 첫 질문",
+            "value": "10만 토큰"
+          },
+          {
+            "label": "같은 문서 + 둘째 질문",
+            "value": "10만 토큰"
+          },
+          {
+            "label": "같은 문서 + 셋째 질문",
+            "value": "10만 토큰"
+          }
+        ]
+      },
+      "lines": [
+        {
+          "who": "host",
+          "say": "그게 왜 필요해요? 그냥 보내면 되잖아요."
+        },
+        {
+          "who": "guest",
+          "say": "사내 문서로 답하는 챗봇을 생각해 볼게요. 문서가 10만 토큰쯤 된다고 해요 (가정).",
+          "show": true
+        },
+        {
+          "who": "host",
+          "say": "토큰이 뭐였죠?"
+        },
+        {
+          "who": "guest",
+          "say": "모델이 글을 잘게 잘라 세는 단위예요. 값도 이 토큰 수로 매겨요."
+        },
+        {
+          "who": "guest",
+          "say": "그런데 모델은 지난 요청을 기억하지 않아요. 그래서 질문마다 문서를 통째로 다시 보내요.",
+          "show": true
+        },
+        {
+          "who": "host",
+          "say": "질문은 한 줄인데 매번 10만 토큰 값을 내는 거네요?",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "맞아요. 질문이 백 번이면 같은 문서 값을 백 번 내요."
+        }
+      ]
+    },
+    {
+      "slot": "example",
+      "heading": "Sonnet 5.5 로 10만 토큰을 보내면",
+      "visual": {
+        "kind": "bars",
+        "digits": 2,
+        "unit": "달러, 10만 토큰 한 번",
+        "items": [
+          {
+            "label": "그냥 보내기",
+            "value": 0.2
+          },
+          {
+            "label": "캐시 쓰기",
+            "value": 0.25
+          },
+          {
+            "label": "캐시 읽기",
+            "value": 0.01
+          }
+        ]
+      },
+      "lines": [
+        {
+          "who": "host",
+          "say": "실제로 돈이 얼마나 차이 나요?"
+        },
+        {
+          "who": "guest",
+          "say": "Sonnet 5.5 에 문서 10만 토큰을 그냥 보내면 한 번에 0.20달러예요 [2].",
+          "speak": "소넷 5.5에 문서 10만 토큰을 그냥 보내면 한 번에 0.2달러예요.",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "캐싱을 켜면 첫 요청은 문서를 저장하느라 0.25달러로 조금 더 내요 [2].",
+          "show": true
+        },
+        {
+          "who": "host",
+          "say": "어, 오히려 비싸지네요?"
+        },
+        {
+          "who": "guest",
+          "say": "대신 다음 요청부터는 저장한 걸 읽기만 해서 0.01달러예요 [2].",
+          "show": true
+        },
+        {
+          "who": "host",
+          "say": "스무 배 차이네요. 저장하는 걸 캐시 쓰기, 꺼내는 걸 캐시 읽기라고 하는 거죠?"
+        },
+        {
+          "who": "guest",
+          "say": "네, 가격표에도 그 두 이름으로 값이 따로 적혀 있어요."
+        }
+      ]
+    },
+    {
+      "slot": "structure",
+      "heading": "tools 부터 쌓이는 접두부",
+      "visual": {
+        "kind": "flow",
+        "nodes": [
+          "tools",
+          "system",
+          "messages",
+          "저장"
+        ],
+        "edges": [
+          {
+            "from": "tools",
+            "to": "system",
+            "label": "1번째"
+          },
+          {
+            "from": "system",
+            "to": "messages",
+            "label": "2번째"
+          },
+          {
+            "from": "messages",
+            "to": "저장",
+            "label": "중단점"
+          }
+        ]
+      },
+      "lines": [
+        {
+          "who": "host",
+          "say": "그럼 서버는 어디까지를 똑같은 앞부분으로 봐요?"
+        },
+        {
+          "who": "guest",
+          "say": "요청은 도구 목록인 tools, 지시문인 system, 대화인 messages 세 덩어리로 되어 있어요 [1].",
+          "speak": "요청은 도구 목록인 툴즈, 지시문인 시스템, 대화인 메시지스, 세 덩어리로 되어 있어요."
+        },
+        {
+          "who": "guest",
+          "say": "서버는 이걸 tools 다음에 system 순서로 이어 붙여요 [1].",
+          "speak": "서버는 이걸 툴즈 다음에 시스템 순서로 이어 붙여요.",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "그 뒤에 messages 가 붙어요. 이렇게 이어 붙인 앞부분을 접두부라고 해요 [1].",
+          "speak": "그 뒤에 메시지스가 붙어요. 이렇게 이어 붙인 앞부분을 접두부라고 해요.",
+          "show": true
+        },
+        {
+          "who": "host",
+          "say": "어디까지 저장할지는 누가 정해요?"
+        },
+        {
+          "who": "guest",
+          "say": "내가 정해요. 저장할 블록 끝에 cache_control 표시를 달면 거기까지 저장돼요 [1].",
+          "speak": "내가 정해요. 저장할 블록 끝에 캐시 컨트롤 표시를 달면 거기까지 저장돼요.",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "이 표시를 중단점이라고 하고, 한 요청에 4개까지 달 수 있어요 [1]."
+        }
+      ]
+    },
+    {
+      "slot": "cause",
+      "heading": "tools 를 바꾸면 처음부터 다시",
+      "visual": {
+        "kind": "remove",
+        "nodes": [
+          "tools",
+          "system",
+          "messages",
+          "캐시 읽기"
+        ],
+        "edges": [
+          {
+            "from": "tools",
+            "to": "system"
+          },
+          {
+            "from": "system",
+            "to": "messages"
+          },
+          {
+            "from": "messages",
+            "to": "캐시 읽기"
+          }
+        ],
+        "remove": "tools",
+        "before": "앞부분이 같으면 캐시를 읽습니다",
+        "after": "다음 요청은 처음부터 다시 저장합니다"
+      },
+      "lines": [
+        {
+          "who": "host",
+          "say": "그럼 앞부분을 한 글자만 고치면요?"
+        },
+        {
+          "who": "guest",
+          "say": "서버는 접두부가 글자 하나까지 같을 때만 캐시를 읽어요 [1].",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "맨 앞의 tools 를 바꾸면 뒤에 붙은 system 과 messages 캐시도 못 써요 [1].",
+          "speak": "맨 앞의 툴즈를 바꾸면 뒤에 붙은 시스템과 메시지스 캐시도 못 써요.",
+          "show": true
+        },
+        {
+          "who": "host",
+          "say": "앞이 바뀌면 뒤도 다 새로 해야 하는 거군요?"
+        },
+        {
+          "who": "guest",
+          "say": "네. 그래서 다음 요청은 캐시 쓰기 값을 다시 내요.",
+          "show": true
+        }
+      ]
+    },
+    {
+      "slot": "compare",
+      "heading": "5분 TTL 과 1시간 TTL",
+      "visual": {
+        "kind": "compare",
+        "columns": [
+          "캐시 없음",
+          "5분 TTL",
+          "1시간 TTL"
+        ],
+        "pick": 1,
+        "rows": [
+          {
+            "criterion": "저장 값",
+            "cells": [
+              "그냥 보낸 값",
+              "1.25배",
+              "2배"
+            ]
+          },
+          {
+            "criterion": "읽기 값",
+            "cells": [
+              "그냥 보낸 값",
+              "대개 0.1배",
+              "대개 0.1배"
+            ]
+          },
+          {
+            "criterion": "이득 시점",
+            "cells": [
+              "해당 없음",
+              "1번 읽은 뒤",
+              "2번 읽은 뒤"
+            ]
+          }
+        ]
+      },
+      "lines": [
+        {
+          "who": "host",
+          "say": "저장해 두면 언제까지 남아 있어요?"
+        },
+        {
+          "who": "guest",
+          "say": "그 시간을 TTL 이라고 해요. 기본은 5분이고 1시간도 고를 수 있어요 [1].",
+          "speak": "그 시간을 티티엘 이라고 해요. 기본은 5분이고 1시간도 고를 수 있어요."
+        },
+        {
+          "who": "guest",
+          "say": "저장할 때 값은 5분이 캐싱 없이 보낼 때의 1.25배, 1시간은 2배예요 [2].",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "읽을 때 값은 대개 0.1배인데, Sonnet 5.5 는 0.05배라서 앞에서 0.01달러가 나왔어요 [2].",
+          "show": true,
+          "speak": "읽을 때 값은 대개 0.1배인데, 소넷 5.5는 0.05배라서 앞에서 0.01달러가 나왔어요."
+        },
+        {
+          "who": "host",
+          "say": "그럼 몇 번 읽어야 이득이에요?"
+        },
+        {
+          "who": "guest",
+          "say": "5분은 한 번만 다시 읽어도 이득이고, 1시간은 두 번 읽어야 이득이에요 [2].",
+          "show": true
+        },
+        {
+          "who": "host",
+          "say": "질문이 자주 오면 5분, 띄엄띄엄 오면 1시간이 낫겠네요?"
+        },
+        {
+          "who": "guest",
+          "say": "맞아요. 5분짜리도 그 안에 다시 읽으면 수명이 다시 5분으로 늘어나서 계속 살아 있어요 [1]."
+        }
+      ]
+    },
+    {
+      "slot": "principle",
+      "heading": "안 바뀌는 것을 앞에",
+      "visual": {
+        "kind": "points",
+        "items": [
+          {
+            "title": "안 바뀌는 것을 앞에",
+            "detail": "질문처럼 매번 바뀌는 내용은 맨 뒤에 둡니다."
+          },
+          {
+            "title": "읽었는지 확인",
+            "detail": "응답의 cache_read_input_tokens 가 0 이면 못 읽은 것입니다."
+          }
+        ]
+      },
+      "lines": [
+        {
+          "who": "host",
+          "say": "정리하면 뭘 기억하면 돼요?"
+        },
+        {
+          "who": "guest",
+          "say": "하나, 안 바뀌는 건 앞에, 질문처럼 바뀌는 건 맨 뒤에 둬요.",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "둘, 응답의 사용량 정보에서 cache_read_input_tokens 가 0보다 크면 읽은 거예요 [1].",
+          "speak": "둘, 응답의 사용량 정보에서 캐시 리드 인풋 토큰스가 0보다 크면 읽은 거예요.",
+          "show": true
+        }
+      ]
+    },
+    {
+      "slot": "unknown",
+      "heading": "모델마다 다른 최소 길이와 값",
+      "visual": {
+        "kind": "points",
+        "items": [
+          {
+            "title": "최소 길이",
+            "detail": "512에서 4,096 토큰보다 짧으면 표시해도 저장되지 않습니다."
+          },
+          {
+            "title": "모델마다 다른 값",
+            "detail": "Sonnet 5.5 처럼 읽기 값이 다른 모델이 있어 가격표를 봐야 합니다."
+          }
+        ]
+      },
+      "lines": [
+        {
+          "who": "host",
+          "say": "아직 조심할 게 남았어요?"
+        },
+        {
+          "who": "guest",
+          "say": "너무 짧으면 저장이 안 돼요. 최소 길이는 모델마다 달라 512에서 4,096 토큰이에요 [1].",
+          "show": true
+        },
+        {
+          "who": "guest",
+          "say": "값도 모델마다 달라서, 쓰는 모델의 가격표를 먼저 확인해야 해요 [2].",
+          "show": true
+        }
+      ]
+    },
+    {
+      "slot": "sources",
+      "lines": [
+        {
+          "who": "guest",
+          "say": "오늘 숫자는 2026년 12월에 읽은 공식 문서 두 곳에서 가져왔어요."
+        },
+        {
+          "who": "host",
+          "say": "다음 요청부터는 앞부분부터 정리해 봐야겠어요. 고마워요."
+        }
+      ]
+    }
   ]
 }

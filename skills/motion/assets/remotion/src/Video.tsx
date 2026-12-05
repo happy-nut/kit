@@ -1,4 +1,4 @@
-import {AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Audio, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {loadFont} from '@remotion/google-fonts/NotoSansKR';
 import type {Props, Scene} from './types';
 import {C, Visual} from './visuals';
@@ -22,17 +22,17 @@ const Background = () => {
   );
 };
 
-const SceneView = ({scene, count, title}: {scene: Scene; count: number; title: string}) => {
+const SceneView = ({scene, count, title, speakers}: {scene: Scene; count: number; title: string; speakers: Props['speakers']}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
   const enter = spring({frame: f, fps, config: {damping: 200}, durationInFrames: 18});
   const exit = interpolate(f, [scene.dur - 10, scene.dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
-  const starts = scene.captions.map((c) => c.from);
-  let beat = 0;
-  starts.forEach((s, i) => {
-    if (f >= s) beat = i;
+  let line = 0;
+  scene.captions.forEach((c, i) => {
+    if (f >= c.from) line = i;
   });
-  const cap = scene.captions[beat];
+  const cap = scene.captions[line];
+  const host = cap.who === 'host';
   const capIn = spring({frame: f - cap.from, fps, config: {damping: 200}, durationInFrames: 12});
   const intro = scene.visual.kind === 'title';
   return (
@@ -46,16 +46,30 @@ const SceneView = ({scene, count, title}: {scene: Scene; count: number; title: s
         </div>
       )}
       <div style={{position: 'absolute', left: 120, right: 120, top: intro ? 140 : 250, bottom: 230}}>
-        <Visual visual={scene.visual} f={f} starts={starts} heading={scene.heading} />
+        <Visual visual={scene.visual} f={f} starts={scene.beats} heading={scene.heading} />
       </div>
-      <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 190, display: 'flex', alignItems: 'center', justifyContent: 'center', background: C.band}}>
+      <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: 190, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28, background: C.band, padding: '0 120px'}}>
+        <div
+          style={{
+            flex: 'none',
+            fontSize: 26,
+            fontWeight: 700,
+            padding: '6px 16px',
+            borderRadius: 999,
+            color: host ? C.text : C.bg,
+            background: host ? 'transparent' : C.accent,
+            border: `2px solid ${host ? C.muted : C.accent}`,
+            opacity: capIn,
+          }}
+        >
+          {speakers[cap.who]}
+        </div>
         <div
           style={{
             color: C.text,
-            fontSize: 48,
-            fontWeight: 700,
-            maxWidth: 1600,
-            textAlign: 'center',
+            fontSize: 44,
+            fontWeight: host ? 400 : 700,
+            maxWidth: 1480,
             lineHeight: 1.35,
             wordBreak: 'keep-all',
             opacity: capIn,
@@ -73,9 +87,10 @@ const SceneView = ({scene, count, title}: {scene: Scene; count: number; title: s
 export const Video = (props: Props) => (
   <AbsoluteFill style={{fontFamily}}>
     <Background />
+    {props.audio && <Audio src={staticFile(props.audio)} />}
     {props.scenes.map((s) => (
       <Sequence key={s.index} from={s.from} durationInFrames={s.dur}>
-        <SceneView scene={s} count={props.scenes.length} title={props.title} />
+        <SceneView scene={s} count={props.scenes.length} title={props.title} speakers={props.speakers} />
       </Sequence>
     ))}
   </AbsoluteFill>
