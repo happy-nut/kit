@@ -49,6 +49,12 @@ repo=$(gh repo view "$(git remote get-url origin)" --json url -q .url 2>/dev/nul
 	die "gh 가 origin($(git remote get-url origin))을 GitHub 저장소로 풀지 못했다. GitHub 이 아니면 그 PR 도구가 첨부하는 방법으로 올린다"
 ref=refs/$branch  # 로컬 브랜치가 아닌 숨은 ref 라 지금 브랜치와 겹치지 않는다
 
+# 작성자 정보가 없는 곳(CI, 새 워크트리)에서도 증거 커밋을 만들 수 있게 한다.
+if ! git var GIT_COMMITTER_IDENT >/dev/null 2>&1; then
+	export GIT_AUTHOR_NAME=pr-evidence GIT_AUTHOR_EMAIL=pr-evidence@localhost
+	export GIT_COMMITTER_NAME=pr-evidence GIT_COMMITTER_EMAIL=pr-evidence@localhost
+fi
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export GIT_INDEX_FILE="$tmp/index"
@@ -76,7 +82,7 @@ for try in 1 2 3; do
 	fi
 	parent=$(git rev-parse -q --verify "$ref" || true)
 	if [ -n "$parent" ]; then git read-tree "$ref"; else git read-tree --empty; fi
-	git rm -r -q --cached --ignore-unmatch -- "$dir"  # 같은 폴더에 다시 올리면 낡은 파일을 비운다
+	git rm -r -q --cached --ignore-unmatch -- ":(top)$dir"  # 같은 폴더에 다시 올리면 낡은 파일을 비운다
 	i=0
 	for f in "$@"; do
 		blob=$(git hash-object -w "$f")
