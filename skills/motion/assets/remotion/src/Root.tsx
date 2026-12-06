@@ -2,7 +2,7 @@ import {Composition} from 'remotion';
 import {Video} from './Video';
 import type {Props} from './types';
 
-const empty: Props = {title: '', definition: '', fps: 30, total: 30, speakers: {host: '진행', guest: '해설'}, audio: null, scenes: []};
+const empty: Props = {title: '', definition: '', fps: 30, total: 30, speakers: {host: '진행', guest: '해설'}, scenes: []};
 
 export const Root = () => (
   <Composition

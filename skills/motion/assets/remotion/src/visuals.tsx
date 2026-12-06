@@ -25,8 +25,10 @@ type Ctx = {f: number; starts: number[]; fps: number};
 
 // k 번째 자막이 시작된 뒤 지난 프레임. 아직이면 음수다.
 const since = (c: Ctx, k: number) => c.f - c.starts[Math.min(k, c.starts.length - 1)];
-const pop = (c: Ctx, k: number) => spring({frame: since(c, k), fps: c.fps, config: {damping: 14, stiffness: 120}});
-const ease = (c: Ctx, k: number, len = 20) => interpolate(since(c, k), [0, len], [0, 1], clamp);
+// 모든 움직임의 길이에 곱한다. 작을수록 빠르다
+const SPEED = 0.5;
+const pop = (c: Ctx, k: number) => spring({frame: since(c, k) / SPEED, fps: c.fps, config: {damping: 16, stiffness: 160}});
+const ease = (c: Ctx, k: number, len = 20) => interpolate(since(c, k), [0, len * SPEED], [0, 1], clamp);
 const current = (c: Ctx, k: number) => since(c, k) >= 0 && (k + 1 >= c.starts.length || since(c, k + 1) < 0);
 
 const count = (value: number, p: number, fixed?: number) => {
@@ -36,7 +38,7 @@ const count = (value: number, p: number, fixed?: number) => {
 
 const Title = ({c, heading, text}: {c: Ctx; heading: string; text: string}) => {
   const t = pop(c, 0);
-  const typed = Math.floor(interpolate(c.f, [20, 20 + text.length * 1.6], [0, text.length], clamp));
+  const typed = Math.floor(interpolate(c.f, [16 * SPEED, (16 + text.length * 1.2) * SPEED], [0, text.length], clamp));
   return (
     <div style={{height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center'}}>
       <div style={{fontSize: 120, fontWeight: 900, color: C.text, transform: `scale(${0.85 + 0.15 * t})`, opacity: t}}>{heading}</div>
@@ -103,7 +105,7 @@ const Graph = ({c, nodes, edges, y, revealAll, dim, struck, h = H}: {
         const isDim = dim?.has(k) && strike > 0;
         const live = !revealAll && current(c, k);
         const col = isDim ? C.warn : live ? C.accent : revealAll ? C.accent : C.line;
-        const travel = ((since(c, revealAll ? 0 : k) - 24) % 50) / 50;
+        const travel = (Math.max(0, since(c, revealAll ? 0 : k) - 24 * SPEED) % (60 * SPEED)) / (60 * SPEED);
         return (
           <g key={k}>
             <path d={d} fill="none" stroke={col} strokeWidth={6} pathLength={1} strokeDasharray={isDim ? '0.02 0.02' : `${p} 1`} markerEnd={p > 0.98 ? `url(#h${isDim ? 2 : col === C.line ? 1 : 0})` : undefined} opacity={isDim ? 0.7 : 1} />
@@ -299,7 +301,7 @@ const Points = ({c, v}: {c: Ctx; v: Extract<V, {kind: 'points'}>}) => (
 const Sources = ({c, v}: {c: Ctx; v: Extract<V, {kind: 'sources'}>}) => (
   <div style={{height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 22}}>
     {v.items.map((it, k) => {
-      const g = interpolate(c.f, [8 + k * 6, 22 + k * 6], [0, 1], clamp);
+      const g = interpolate(c.f, [(8 + k * 6) * SPEED, (22 + k * 6) * SPEED], [0, 1], clamp);
       return (
         <div key={k} style={{opacity: g, transform: `translateX(${(1 - g) * 30}px)`, display: 'flex', gap: 24, alignItems: 'baseline'}}>
           <div style={{fontSize: 34, fontWeight: 900, color: C.accent, width: 70}}>[{it.id}]</div>
