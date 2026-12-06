@@ -46,7 +46,7 @@ case "/$dir/" in
 */./*|*/../*|*//*) die "폴더 이름에 빈 조각이나 . .. 이 있다: $dir" ;;
 esac
 repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner -q .nameWithOwner 2>/dev/null) ||
-	die "origin 이 gh 가 아는 GitHub 저장소가 아니다. 그 PR 도구가 첨부하는 방법으로 올린다"
+	die "gh 가 origin($(git remote get-url origin))을 GitHub 저장소로 풀지 못했다. GitHub 이 아니면 그 PR 도구가 첨부하는 방법으로 올린다"
 ref=refs/$branch  # 로컬 브랜치가 아닌 숨은 ref 라 지금 브랜치와 겹치지 않는다
 
 tmp=$(mktemp -d)
@@ -68,7 +68,9 @@ for try in 1 2 3; do
 	rc=0
 	git ls-remote --exit-code -q origin "refs/heads/$branch" >/dev/null || rc=$?
 	[ "$rc" -eq 0 ] || [ "$rc" -eq 2 ] || die "origin 에 닿지 못했다"
-	if [ "$rc" -eq 0 ]; then
+	if [ "$rc" -eq 2 ]; then
+		git update-ref -d "$ref" 2>/dev/null || true  # 원격에서 지운 브랜치의 옛 기록을 되살리지 않는다
+	else
 		git fetch -q origin "refs/heads/$branch:$ref" ||
 			die "원격 $branch 가 되감겼다. git update-ref -d $ref 로 로컬 ref 를 지우고 다시 돌린다"
 	fi
@@ -91,6 +93,7 @@ for try in 1 2 3; do
 		cat "$tmp/push.err" >&2
 		die "pr-assets 에 push 하지 못했다"
 	fi
+	sleep "$try"
 done
 
 cell() {
