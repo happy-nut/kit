@@ -45,7 +45,7 @@ fi
 case "$dir" in
 ''|.|..) die "폴더 이름으로 쓸 수 없다: $dir" ;;
 esac
-repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner -q .nameWithOwner 2>/dev/null) ||
+repo=$(gh repo view "$(git remote get-url origin)" --json url -q .url 2>/dev/null) ||
 	die "gh 가 origin($(git remote get-url origin))을 GitHub 저장소로 풀지 못했다. GitHub 이 아니면 그 PR 도구가 첨부하는 방법으로 올린다"
 ref=refs/$branch  # 로컬 브랜치가 아닌 숨은 ref 라 지금 브랜치와 겹치지 않는다
 
@@ -97,7 +97,7 @@ for try in 1 2 3; do
 done
 
 cell() {
-	local url="https://github.com/$repo/blob/$commit/$dir/$1?raw=true"
+	local url="$repo/blob/$commit/$dir/$1?raw=true"
 	case "$1" in
 	*.png|*.jpg|*.jpeg|*.gif|*.webp) printf '<img src="%s" width="400">' "$url" ;;
 	*) printf '[%s](%s)' "$1" "$url" ;;
