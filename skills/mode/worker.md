@@ -8,4 +8,5 @@
 - PR 은 언제나 리뷰 준비된 상태로 연다. 초안으로 열지 않는다.
 - PR 제목: `type(scope): subject`.
 - PR 본문: 40줄 이하. `##` 제목을 이 순서로 쓰고 빈 것은 뺀다: `Why`, `What changed`, `Scope`, `Tradeoffs`, `Blast Radius`, `Verification`.
+- `Verification` 에는 실제 사용자 환경에서 같은 조작을 base 와 head 에서 찍은 As is / To be 스크린샷이나 영상을 단다. `scripts/pr-evidence.sh` 로 올린다. 테스트·CI 통과 화면은 증거가 아니다. 못 찍었으면 PR 을 열지 않는다. 자세한 것은 `playbooks/opening-a-pr.md`.
 - 증거 로그, 실행 이력, 긴 표는 파일이나 PR 코멘트에 두고 본문에서 링크한다.
