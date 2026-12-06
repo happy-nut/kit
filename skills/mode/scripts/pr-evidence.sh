@@ -38,8 +38,7 @@ branch=pr-assets
 if [ -z "$dir" ]; then
 	dir=$(git symbolic-ref -q --short HEAD) || die "detached HEAD 다. -d pr-<번호> 로 폴더를 준다"
 fi
-dir=$(printf '%s' "$dir" | tr '/' '-')
-safe=$(printf '%s' "$dir" | tr -c 'A-Za-z0-9._-' '-')
+safe=$(printf '%s' "$dir" | tr '/' '-' | tr -c 'A-Za-z0-9._-' '-')
 if [ "$safe" != "$dir" ]; then
 	dir="$safe-$(printf '%s' "$dir" | git hash-object --stdin | cut -c1-7)"
 fi
