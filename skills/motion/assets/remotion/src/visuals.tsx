@@ -38,7 +38,7 @@ const count = (value: number, p: number, fixed?: number) => {
 
 const Title = ({c, heading, text}: {c: Ctx; heading: string; text: string}) => {
   const t = pop(c, 0);
-  const typed = Math.floor(interpolate(c.f, [8, 8 + text.length * 0.6], [0, text.length], clamp));
+  const typed = Math.floor(interpolate(c.f, [16 * SPEED, (16 + text.length * 1.2) * SPEED], [0, text.length], clamp));
   return (
     <div style={{height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center'}}>
       <div style={{fontSize: 120, fontWeight: 900, color: C.text, transform: `scale(${0.85 + 0.15 * t})`, opacity: t}}>{heading}</div>
@@ -105,7 +105,7 @@ const Graph = ({c, nodes, edges, y, revealAll, dim, struck, h = H}: {
         const isDim = dim?.has(k) && strike > 0;
         const live = !revealAll && current(c, k);
         const col = isDim ? C.warn : live ? C.accent : revealAll ? C.accent : C.line;
-        const travel = ((since(c, revealAll ? 0 : k) - 24 * SPEED) % 30) / 30;
+        const travel = (Math.max(0, since(c, revealAll ? 0 : k) - 24 * SPEED) % (60 * SPEED)) / (60 * SPEED);
         return (
           <g key={k}>
             <path d={d} fill="none" stroke={col} strokeWidth={6} pathLength={1} strokeDasharray={isDim ? '0.02 0.02' : `${p} 1`} markerEnd={p > 0.98 ? `url(#h${isDim ? 2 : col === C.line ? 1 : 0})` : undefined} opacity={isDim ? 0.7 : 1} />
@@ -301,7 +301,7 @@ const Points = ({c, v}: {c: Ctx; v: Extract<V, {kind: 'points'}>}) => (
 const Sources = ({c, v}: {c: Ctx; v: Extract<V, {kind: 'sources'}>}) => (
   <div style={{height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 22}}>
     {v.items.map((it, k) => {
-      const g = interpolate(c.f, [4 + k * 3, 11 + k * 3], [0, 1], clamp);
+      const g = interpolate(c.f, [(8 + k * 6) * SPEED, (22 + k * 6) * SPEED], [0, 1], clamp);
       return (
         <div key={k} style={{opacity: g, transform: `translateX(${(1 - g) * 30}px)`, display: 'flex', gap: 24, alignItems: 'baseline'}}>
           <div style={{fontSize: 34, fontWeight: 900, color: C.accent, width: 70}}>[{it.id}]</div>

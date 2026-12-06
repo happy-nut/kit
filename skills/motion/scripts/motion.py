@@ -64,7 +64,6 @@ CITE = re.compile(r'\s*(\[\d+\]|\(가정\))')
 SPEAKERS = {'host': '진행', 'guest': '해설'}
 
 
-
 def em(s):
     """글자 폭을 em 단위로 어림한다. 한글과 넓은 글자는 1, 나머지는 0.6."""
     return sum(1.0 if ord(ch) > 0x2E7F else 0.6 for ch in s)
@@ -88,6 +87,8 @@ def line_errors(where, line):
     for w in book.BANNED + book.METAPHORS + book.VAGUE:
         if w in text:
             errors.append(f'{where}: 「{w.strip()}」 를 쓰지 않는다')
+    for key in set(line) - {'who', 'say', 'show'}:
+        errors.append(f'{where}: 「{key}」 는 쓰지 않는 필드다. who, say, show 만 쓴다')
     return errors
 
 
@@ -389,6 +390,7 @@ def self_test():
     has(broken(lambda s: s['scenes'][4]['visual'].__setitem__('kind', 'flow')), '그림은')
     has(broken(lambda s: [l.update(say=SOURCE.sub('', l['say'])) for l in s['scenes'][2]['lines']]), '숫자')
     has(broken(line(2, 1, say='핵심은 하나예요 [2].')), '핵심은')
+    has(broken(line(2, 1, speak='소넷')), '쓰지 않는 필드')
     has(check(sample, {'items': checklist['items'] + [{'term': '없는낱말', 'why': '시험'}]}), '빠진 실무 핵심')
     print('self-test ok')
 
