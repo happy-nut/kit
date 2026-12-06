@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# PR 의 As is / To be 스크린샷·영상을 저장소의 고아 브랜치 pr-evidence 에 올리고
-# PR 본문에 붙일 마크다운 표를 찍는다. 작업 트리와 지금 브랜치는 건드리지 않는다.
-# 파일은 pr-evidence 브랜치의 <지금 브랜치 이름>/ 아래에 놓이고, 링크는 커밋 SHA 로
-# 고정돼 나중에 덮어써도 PR 의 그림이 바뀌지 않는다.
+# PR 의 As is / To be 스크린샷·영상을 저장소의 고아 브랜치 pr-assets 에 올리고
+# PR 본문에 붙일 마크다운 표를 찍는다. 작업 트리, 인덱스, 로컬 브랜치는 건드리지 않는다.
+# 파일은 pr-assets 브랜치의 <지금 브랜치 이름>/ 아래에 놓이고, 링크는 커밋 SHA 로
+# 고정돼 나중에 덮어써도 PR 의 그림이 바뀌지 않는다. pr-assets 는 앞으로만 자란다.
 #
 # 사용법: pr-evidence.sh <as-is 파일> <to-be 파일> [<as-is 파일> <to-be 파일> ...]
 #   두 개씩 짝으로 받아 짝마다 표의 한 줄로 찍는다.
@@ -19,8 +19,12 @@ done
 
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 dir=$(git rev-parse --abbrev-ref HEAD)
-ref=refs/heads/pr-evidence
-git fetch -q origin "+pr-evidence:$ref" 2>/dev/null || true
+branch=pr-assets
+[ "$dir" != "$branch" ] || { echo "error: 증거 브랜치 $branch 위에서는 돌리지 않는다" >&2; exit 2; }
+ref=refs/$branch  # 로컬 브랜치가 아닌 숨은 ref 라 지금 브랜치와 겹치지 않는다
+if git ls-remote --exit-code -q origin "refs/heads/$branch" >/dev/null; then
+	git fetch -q origin "refs/heads/$branch:$ref"
+fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -40,7 +44,7 @@ for f in "$@"; do
 done
 tree=$(git write-tree)
 commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "evidence: $dir")
-git push -q origin "$commit:$ref"
+git push -q origin "$commit:refs/heads/$branch"
 git update-ref "$ref" "$commit"
 
 cell() {
