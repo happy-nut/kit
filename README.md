@@ -56,7 +56,7 @@ skills/mode/principles.md        원칙 24개. 한 파일에 절마다 "## 영�
 skills/mode/playbooks/           플레이북 22개
 skills/mode/references/          플레이북이 읽는 참고 문서
 skills/mode/scripts/             플레이북이 돌리는 스크립트
-skills/<이름>/SKILL.md           /dev:<이름> 으로 부르는 스킬. mode 를 넣어 40개
+skills/<이름>/SKILL.md           /dev:<이름> 으로 부르는 스킬. mode 를 넣어 42개
 hooks/session-start.sh           대화마다 mode 를 켜고, 격리 검증이 없는 저장소면 verify-setup 을 안내하는 SessionStart 훅
 agents/                          서브에이전트 dev:worker, dev:comment-reviewer
 scripts/check.py                 저장소 검사
@@ -172,9 +172,9 @@ git config core.hooksPath .githooks
 
 ## 출처
 
-원칙, 플레이북, 스킬 상당수는 [pstack 원본 저장소](https://github.com/cursor/plugins/tree/main/pstack)(커밋 7a58391)를 고쳐 썼다. 원본의 스킬과 플레이북을 모두 옮겼고, 이름 대응표는 `docs/authoring.md` 에 있다.
+`/dev:grill-me` 는 [Matt Pocock 의 skills 저장소](https://github.com/mattpocock/skills)의 `grill-me` 와 `grilling` 을 옮겨 고쳐 썼다. 옮긴 판은 그 스킬의 「출처」 절에 적었고, 이 원본은 따라잡기 도구가 보지 않는다.
 
-Copyright (c) 2026 Lauren Tan, MIT License
+Copyright (c) 2026 Matt Pocock, MIT License
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -196,9 +196,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-`/dev:grill-me` 는 [Matt Pocock 의 skills 저장소](https://github.com/mattpocock/skills)(커밋 72188b2)의 `grill-me` 와 `grilling` 을 옮겨 고쳐 썼다.
+원칙, 플레이북, 스킬 상당수는 [pstack 원본 저장소](https://github.com/cursor/plugins/tree/main/pstack)(커밋 7a58391)를 고쳐 썼다. 원본의 스킬과 플레이북을 모두 옮겼고, 이름 대응표는 `docs/authoring.md` 에 있다.
 
-Copyright (c) 2026 Matt Pocock, MIT License
+Copyright (c) 2026 Lauren Tan, MIT License
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy
