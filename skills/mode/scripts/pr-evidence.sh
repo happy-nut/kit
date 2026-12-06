@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PR 의 As is / To be 스크린샷·영상을 origin 의 고아 브랜치 pr-assets 에 올리고
+# GitHub 저장소 PR 의 As is / To be 스크린샷·영상을 origin 의 고아 브랜치 pr-assets 에 올리고
 # PR 본문에 붙일 마크다운 표를 찍는다. 작업 트리, 인덱스, 로컬 브랜치는 건드리지 않는다.
 # 파일은 pr-assets 의 <폴더>/ 아래에 놓이고, 링크는 커밋 SHA 로 고정돼 나중에
 # 덮어써도 PR 의 그림이 바뀌지 않는다. pr-assets 는 앞으로만 자란다.
@@ -8,7 +8,9 @@
 #   두 개씩 짝으로 받아 짝마다 표의 한 줄로 찍는다.
 #   -d 를 안 주면 지금 브랜치 이름을 폴더로 쓴다. detached HEAD 나 검증자
 #   워크트리에서는 -d pr-<번호> 를 준다.
-#   png, jpg, gif, webp 는 본문에 그림으로 보이고, mp4·mov 같은 나머지는 링크로 보인다.
+#   png, jpg, gif, webp 는 본문에 그림으로, mp4, mov, webm 은 링크로 보인다. 그 밖의
+#   파일(테스트 로그 같은 것)은 증거가 아니라서 받지 않는다.
+#   폴더 이름의 영문, 숫자, . _ / - 밖의 글자는 링크가 깨지지 않게 - 로 바꾼다.
 #   파일 하나는 100MB 미만이어야 한다(GitHub 의 한도).
 set -euo pipefail
 
@@ -23,8 +25,11 @@ if [ "${1:-}" = "-d" ]; then
 fi
 [ $# -ge 2 ] && [ $(($# % 2)) -eq 0 ] || usage
 for f in "$@"; do
-	[ -s "$f" ] || die "비었거나 없는 파일: $f"
-	case "$(basename "$f")" in *.*) ;; *) die "확장자가 없는 파일: $f" ;; esac
+	[ -f "$f" ] && [ -s "$f" ] || die "비었거나 없는 파일: $f"
+	case "$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')" in
+	*.png|*.jpg|*.jpeg|*.gif|*.webp|*.mp4|*.mov|*.webm) ;;
+	*) die "스크린샷이나 영상이 아니다: $f" ;;
+	esac
 	[ "$(wc -c < "$f")" -lt 100000000 ] || die "100MB 를 넘는 파일: $f"
 done
 
@@ -32,8 +37,10 @@ branch=pr-assets
 if [ -z "$dir" ]; then
 	dir=$(git symbolic-ref -q --short HEAD) || die "detached HEAD 다. -d pr-<번호> 로 폴더를 준다"
 fi
+dir=$(printf '%s' "$dir" | tr -c 'A-Za-z0-9._/-' '-')
 [ "$dir" != "$branch" ] || die "폴더 이름이 증거 브랜치 $branch 와 같다. -d 로 다른 이름을 준다"
-repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner -q .nameWithOwner)
+repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner -q .nameWithOwner 2>/dev/null) ||
+	die "origin 이 gh 가 아는 GitHub 저장소가 아니다. 그 PR 도구가 첨부하는 방법으로 올린다"
 ref=refs/$branch  # 로컬 브랜치가 아닌 숨은 ref 라 지금 브랜치와 겹치지 않는다
 
 tmp=$(mktemp -d)
@@ -50,6 +57,7 @@ for f in "$@"; do
 done
 
 # 다른 실행이 먼저 밀면 push 가 거절된다. 원격을 다시 받아 그 위에 쌓아 세 번까지 해 본다.
+# 로컬 ref 는 이 스크립트가 받거나 민 커밋만 가리키고 원격은 앞으로만 자라서 fetch 에 + 가 필요 없다.
 for try in 1 2 3; do
 	if git ls-remote --exit-code -q origin "refs/heads/$branch" >/dev/null; then
 		git fetch -q origin "refs/heads/$branch:$ref"
@@ -67,7 +75,11 @@ for try in 1 2 3; do
 		git update-ref "$ref" "$commit"
 		break
 	fi
-	[ "$try" -lt 3 ] || { cat "$tmp/push.err" >&2; die "pr-assets 에 push 하지 못했다"; }
+	# 다른 실행이 먼저 민 경합만 다시 해 본다. 권한 같은 영구 실패는 바로 멈춘다.
+	if [ "$try" -eq 3 ] || ! grep -qE 'non-fast-forward|fetch first' "$tmp/push.err"; then
+		cat "$tmp/push.err" >&2
+		die "pr-assets 에 push 하지 못했다"
+	fi
 done
 
 cell() {
