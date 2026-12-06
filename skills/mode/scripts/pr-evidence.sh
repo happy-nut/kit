@@ -10,7 +10,8 @@
 #   워크트리에서는 -d pr-<번호> 를 준다.
 #   png, jpg, gif, webp 는 본문에 그림으로, mp4, mov, webm 은 링크로 보인다. 그 밖의
 #   파일(테스트 로그 같은 것)은 증거가 아니라서 받지 않는다.
-#   폴더 이름의 영문, 숫자, . _ / - 밖의 글자는 링크가 깨지지 않게 - 로 바꾼다.
+#   폴더 이름의 영문, 숫자, . _ / - 밖의 글자는 링크가 깨지지 않게 - 로 바꾸고,
+#   바꿨으면 원래 이름의 짧은 해시를 붙여 다른 이름과 겹치지 않게 한다.
 #   파일 하나는 100MB 미만이어야 한다(GitHub 의 한도).
 set -euo pipefail
 
@@ -37,7 +38,13 @@ branch=pr-assets
 if [ -z "$dir" ]; then
 	dir=$(git symbolic-ref -q --short HEAD) || die "detached HEAD 다. -d pr-<번호> 로 폴더를 준다"
 fi
-dir=$(printf '%s' "$dir" | tr -c 'A-Za-z0-9._/-' '-')
+safe=$(printf '%s' "$dir" | tr -c 'A-Za-z0-9._/-' '-')
+if [ "$safe" != "$dir" ]; then
+	dir="$safe-$(printf '%s' "$dir" | git hash-object --stdin | cut -c1-7)"
+fi
+case "/$dir/" in
+*/./*|*/../*|*//*) die "폴더 이름에 빈 조각이나 . .. 이 있다: $dir" ;;
+esac
 [ "$dir" != "$branch" ] || die "폴더 이름이 증거 브랜치 $branch 와 같다. -d 로 다른 이름을 준다"
 repo=$(gh repo view "$(git remote get-url origin)" --json nameWithOwner -q .nameWithOwner 2>/dev/null) ||
 	die "origin 이 gh 가 아는 GitHub 저장소가 아니다. 그 PR 도구가 첨부하는 방법으로 올린다"
@@ -60,7 +67,8 @@ done
 # 로컬 ref 는 이 스크립트가 받거나 민 커밋만 가리키고 원격은 앞으로만 자라서 fetch 에 + 가 필요 없다.
 for try in 1 2 3; do
 	if git ls-remote --exit-code -q origin "refs/heads/$branch" >/dev/null; then
-		git fetch -q origin "refs/heads/$branch:$ref"
+		git fetch -q origin "refs/heads/$branch:$ref" ||
+			die "원격 $branch 가 되감겼다. git update-ref -d $ref 로 로컬 ref 를 지우고 다시 돌린다"
 	fi
 	parent=$(git rev-parse -q --verify "$ref" || true)
 	if [ -n "$parent" ]; then git read-tree "$ref"; else git read-tree --empty; fi
