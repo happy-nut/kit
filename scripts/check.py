@@ -100,6 +100,11 @@ def check_readme(skills, principles):
         for m in re.finditer(rf'{word} (\d+)개', readme):
             if int(m.group(1)) != n:
                 errors.append(f'README.md: 「{m.group(0)}」 인데 실제로는 {n}개다')
+    m = re.search(r'mode 를 넣어 (\d+)개', readme)
+    if not m:
+        errors.append('README.md: 저장소 구성에 「mode 를 넣어 N개」 줄이 있어야 스킬 개수를 검사한다')
+    elif int(m.group(1)) != len(skills):
+        errors.append(f'README.md: 「{m.group(0)}」 인데 실제 스킬은 {len(skills)}개다')
     for name in skills:
         if f'`/dev:{name}`' not in readme:
             errors.append(f'README.md: 스킬 표에 `/dev:{name}` 이 없다')
