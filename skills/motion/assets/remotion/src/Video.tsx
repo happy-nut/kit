@@ -1,4 +1,4 @@
-import {AbsoluteFill, Audio, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig} from 'remotion';
 import {loadFont} from '@remotion/google-fonts/NotoSansKR';
 import type {Props, Scene} from './types';
 import {C, Visual} from './visuals';
@@ -25,15 +25,15 @@ const Background = () => {
 const SceneView = ({scene, count, title, speakers}: {scene: Scene; count: number; title: string; speakers: Props['speakers']}) => {
   const f = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const enter = spring({frame: f, fps, config: {damping: 200}, durationInFrames: 18});
-  const exit = interpolate(f, [scene.dur - 10, scene.dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+  const enter = spring({frame: f, fps, config: {damping: 200}, durationInFrames: 9});
+  const exit = interpolate(f, [scene.dur - 6, scene.dur], [1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
   let line = 0;
   scene.captions.forEach((c, i) => {
     if (f >= c.from) line = i;
   });
   const cap = scene.captions[line];
   const host = cap.who === 'host';
-  const capIn = spring({frame: f - cap.from, fps, config: {damping: 200}, durationInFrames: 12});
+  const capIn = spring({frame: f - cap.from, fps, config: {damping: 200}, durationInFrames: 7});
   const intro = scene.visual.kind === 'title';
   return (
     <AbsoluteFill style={{opacity: exit}}>
@@ -87,7 +87,6 @@ const SceneView = ({scene, count, title, speakers}: {scene: Scene; count: number
 export const Video = (props: Props) => (
   <AbsoluteFill style={{fontFamily}}>
     <Background />
-    {props.audio && <Audio src={staticFile(props.audio)} />}
     {props.scenes.map((s) => (
       <Sequence key={s.index} from={s.from} durationInFrames={s.dur}>
         <SceneView scene={s} count={props.scenes.length} title={props.title} speakers={props.speakers} />

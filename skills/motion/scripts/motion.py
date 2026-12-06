@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""팟캐스트 대본(JSON)을 검사하고, 음성으로 읽힌 뒤 그 음성에 맞춰 Remotion 으로 mp4 를 렌더한다.
+"""팟캐스트식 대본(JSON)을 검사하고, 자막을 읽는 속도에 맞춰 Remotion 으로 mp4 를 렌더한다.
 
 사용:
   motion.py check <대본.json> <대조표.json>
@@ -14,8 +14,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
-import wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, '..', 'assets', 'remotion')
@@ -56,15 +54,15 @@ LIMITS = {'nodes': 5, 'steps': 4, 'bars': 5, 'parts': 5, 'columns': 3, 'rows': 4
 MAX_LINE = 48         # 공백과 출처 번호를 뺀 글자 수. 44px 자막 두 줄 안에 든다
 MAX_HEADING = 24
 MIN_CHECKLIST = 8
-WORDS_PER_SEC = 2.6   # 음성을 만들 수 없을 때 어절로 어림한다
-GAP_SEC = 0.35        # 말과 말 사이
-ENTER_SEC = 0.6
+CHARS_PER_SEC = 12    # 자막을 읽는 속도. 공백과 출처 번호를 뺀 글자 수
+MIN_LINE_SEC = 1.3
+GAP_SEC = 0.1         # 말과 말 사이
+ENTER_SEC = 0.3
+EXIT_SEC = 0.3
 SOURCE = re.compile(r'\[(\d+)\]')
 CITE = re.compile(r'\s*(\[\d+\]|\(가정\))')
 SPEAKERS = {'host': '진행', 'guest': '해설'}
-# 맥의 한국어 음성 가운데 제대로 읽는 것은 Yuna 하나다. 진행자는 같은 목소리를 낮춰 둘을 가른다
-VOICES = {'host': ('Yuna', 0.86), 'guest': ('Yuna', 1.0)}
-RATE = 2.4e4
+
 
 
 def em(s):
@@ -90,8 +88,6 @@ def line_errors(where, line):
     for w in book.BANNED + book.METAPHORS + book.VAGUE:
         if w in text:
             errors.append(f'{where}: 「{w.strip()}」 를 쓰지 않는다')
-    if re.search(r'[A-Za-z_]{3,}', CITE.sub('', text)) and not line.get('speak'):
-        errors.append(f'{where}: 영어 낱말이 있다. 음성이 읽을 한글 발음을 speak 에 쓴다')
     return errors
 
 
@@ -251,46 +247,18 @@ def check(script, checklist):
     return errors
 
 
-def spoken(line):
-    return line.get('speak') or CITE.sub('', line['say']).strip()
-
-
 def all_lines(script):
     return [l for sc in script['scenes'] for l in sc['lines']]
 
 
-def voice(lines, folder):
-    """말마다 음성 파일을 만들고 길이(초)를 돌려준다. 맥의 say 가 없으면 None."""
-    if not shutil.which('say'):
-        return None
-    cache = os.path.expanduser('~/.cache/kit-motion/voice')
-    os.makedirs(cache, exist_ok=True)
-    out = []
-    for l in lines:
-        name, pitch = VOICES[l['who']]
-        text = spoken(l)
-        key = hashlib.sha256(f'{name}|{pitch}|{text}'.encode()).hexdigest()[:16]
-        wav = os.path.join(cache, key + '.wav')
-        if not os.path.exists(wav):
-            raw = os.path.join(folder, key + '.raw.wav')
-            subprocess.run(['say', '-v', name, '--file-format=WAVE', '--data-format=LEI16@24000', '-o', raw, text], check=True)
-            if pitch == 1.0:
-                shutil.move(raw, wav)
-            else:
-                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af',
-                                f'asetrate={RATE * pitch:.0f},aresample={RATE:.0f},atempo={1 / pitch:.4f}', '-ac', '1', wav], check=True)
-        with wave.open(wav) as w:
-            out.append((wav, w.getnframes() / w.getframerate()))
-    return out
+def seconds(line):
+    """자막 한 줄이 머무는 시간. 읽는 데 걸리는 시간에 눈이 옮겨 가는 0.5초를 더한다."""
+    return max(MIN_LINE_SEC, 0.5 + book.size(CITE.sub('', line['say'])) / CHARS_PER_SEC)
 
 
-def guess_seconds(line):
-    return max(1.5, len(CITE.sub('', line['say']).split()) / WORDS_PER_SEC)
-
-
-def timeline(script, seconds):
-    """말마다 그 음성 길이만큼 머물게 하고 Remotion 에 넘길 props 를 만든다. 그림의 걸음은 show 가 붙은 말이 시작할 때 드러난다."""
-    scenes, t, k = [], 0, 0
+def timeline(script):
+    """말마다 읽는 시간만큼 머물게 하고 Remotion 에 넘길 props 를 만든다. 그림의 걸음은 show 가 붙은 말이 시작할 때 드러난다."""
+    scenes, t = [], 0
     sources = script['sources']
     for i, s in enumerate(script['scenes'], 1):
         v = dict(s.get('visual') or {})
@@ -300,36 +268,18 @@ def timeline(script, seconds):
             v = {'kind': 'title', 'text': script['definition']}
         caps, beats, local = [], [], round(ENTER_SEC * FPS)
         for l in s['lines']:
-            dur = round((seconds[k] + GAP_SEC) * FPS)
-            k += 1
+            dur = round((seconds(l) + GAP_SEC) * FPS)
             caps.append({'text': l['say'], 'who': l['who'], 'from': local, 'dur': dur})
             if l.get('show'):
                 beats.append(local)
             local += dur
-        dur = local + round(0.6 * FPS)
+        dur = local + round(EXIT_SEC * FPS)
         heading = {'intro': script['title'], 'sources': '출처'}.get(s['slot']) or s['heading']
         scenes.append({'index': i, 'heading': heading, 'from': t, 'dur': dur, 'captions': caps,
                        'beats': beats or [caps[0]['from']], 'visual': v})
         t += dur
     return {'title': script['title'], 'definition': script['definition'], 'fps': FPS, 'total': t,
-            'speakers': SPEAKERS, 'audio': None, 'scenes': scenes}
-
-
-def mix(props, clips, out):
-    """말 음성을 제 시작 프레임에 놓아 한 파일로 잇는다."""
-    starts = [(sc['from'] + c['from']) / FPS for sc in props['scenes'] for c in sc['captions']]
-    total = int(props['total'] / FPS * RATE)
-    pcm = bytearray(total * 2)
-    for (wav, _), start in zip(clips, starts):
-        with wave.open(wav) as w:
-            data = w.readframes(w.getnframes())
-        at = int(start * RATE) * 2
-        pcm[at:at + len(data)] = data[:max(0, len(pcm) - at)]
-    with wave.open(out, 'wb') as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(int(RATE))
-        w.writeframes(bytes(pcm))
+            'speakers': SPEAKERS, 'scenes': scenes}
 
 
 def listen(script):
@@ -384,17 +334,7 @@ def render(script, checklist, out):
     out = os.path.abspath(out)
     ws = workspace()
     lines = all_lines(script)
-    with tempfile.TemporaryDirectory() as tmp:
-        clips = voice(lines, tmp)
-    if clips is None:
-        print('say 가 없어 소리 없이 어절 수로 시간을 어림한다')
-        props = timeline(script, [guess_seconds(l) for l in lines])
-    else:
-        props = timeline(script, [d for _, d in clips])
-        name = hashlib.sha256(json.dumps(props, sort_keys=True).encode()).hexdigest()[:12] + '.wav'
-        os.makedirs(os.path.join(ws, 'public'), exist_ok=True)
-        mix(props, clips, os.path.join(ws, 'public', name))
-        props['audio'] = name
+    props = timeline(script)
     pfile = os.path.join(ws, 'props.json')
     json.dump(props, open(pfile, 'w'), ensure_ascii=False)
     subprocess.run(['npx', 'remotion', 'render', 'src/index.ts', 'Explainer', out, f'--props={pfile}',
@@ -404,10 +344,9 @@ def render(script, checklist, out):
     info = json.loads(probe.stdout)
     dur = float(info['format']['duration'])
     want = props['total'] / FPS
-    has_audio = any(st['codec_type'] == 'audio' for st in info['streams'])
-    print(f'영상: {out}  {dur:.1f}초 (대본 {want:.1f}초), 장면 {len(props["scenes"])}개, 말 {len(lines)}개, 소리 {"있음" if has_audio else "없음"}')
-    if abs(dur - want) > 0.5 or has_audio != bool(props['audio']):
-        print('길이나 소리가 대본과 다르다')
+    print(f'영상: {out}  {dur:.1f}초 (대본 {want:.1f}초), 장면 {len(props["scenes"])}개, 말 {len(lines)}개')
+    if abs(dur - want) > 0.5:
+        print('길이가 대본과 다르다')
         return 1
     md = os.path.splitext(out)[0] + '.md'
     open(md, 'w').write(listen(script))
@@ -421,8 +360,7 @@ def self_test():
     checklist = json.load(open(SAMPLE_CHECKLIST))
     errors = check(sample, checklist)
     assert not errors, errors
-    lines = all_lines(sample)
-    props = timeline(sample, [guess_seconds(l) for l in lines])
+    props = timeline(sample)
     assert props['total'] > 0 and len(props['scenes']) == len(SLOTS)
     for sc, src in zip(props['scenes'], sample['scenes']):
         assert len(sc['captions']) == len(src['lines'])
@@ -444,7 +382,6 @@ def self_test():
     has(broken(line(3, 2, show=False)), 'show')
     has(broken(line(2, 1, say='이것은 아주아주 길게 늘어진 말이라서 휴대폰으로 보는 사람이 두 줄 안에서 한 번에 읽기가 도저히 어려운 문장이에요 [2].')), '자 안으로')
     has(broken(line(2, 1, say='반말로 끝난다 [2].')), '해요체')
-    has(broken(line(2, 1, say='Sonnet 에 보내면 0.20달러예요 [2].', speak=None)), 'speak')
     has(broken(lambda s: [l.update(who='guest') for l in s['scenes'][4]['lines']]), '질문')
     has(broken(lambda s: s['scenes'][3]['visual']['nodes'].__setitem__(0, '아주아주긴노드이름')), '너무 길다')
     has(broken(lambda s: s['scenes'][3]['visual']['edges'][2].__setitem__('label', 'cache_control_breakpoint_here')), '너무 길다')

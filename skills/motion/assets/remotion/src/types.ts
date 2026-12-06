@@ -31,6 +31,5 @@ export type Props = {
   fps: number;
   total: number;
   speakers: Record<'host' | 'guest', string>;
-  audio: string | null;
   scenes: Scene[];
 };
