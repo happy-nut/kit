@@ -298,6 +298,22 @@ def listen(script):
     return '\n'.join(out) + '\n'
 
 
+# 렌더에 쓰는 바깥 명령과 그것을 주는 패키지(brew, apt). Remotion 은 workspace() 가 npm 으로 깐다.
+TOOLS = {
+    'node': ('node', 'nodejs'), 'npm': ('node', 'npm'), 'npx': ('node', 'npm'),
+    'ffmpeg': ('ffmpeg', 'ffmpeg'), 'ffprobe': ('ffmpeg', 'ffmpeg'),
+}
+
+
+def missing_tools():
+    """PATH 에 없는 명령이 있으면 그것을 까는 brew 명령과 apt 명령을 돌려준다."""
+    lacking = [pkgs for cmd, pkgs in TOOLS.items() if not shutil.which(cmd)]
+    if not lacking:
+        return None
+    brew, apt = (' '.join(sorted({p[i] for p in lacking})) for i in (0, 1))
+    return f'brew install {brew}', f'sudo apt install {apt}'
+
+
 def workspace():
     """템플릿을 캐시 폴더에 복사하고 node_modules 를 한 번만 설치한다."""
     h = hashlib.sha256()
@@ -332,6 +348,10 @@ def render(script, checklist, out):
     if errors:
         print('\n'.join(errors))
         return 1
+    install = missing_tools()
+    if install:
+        print(f'렌더할 수 없다: Node 나 ffmpeg 가 없다. 설치한 뒤 다시 돌린다 (macOS: {install[0]}, Debian·Ubuntu: {install[1]})')
+        return 3
     out = os.path.abspath(out)
     ws = workspace()
     lines = all_lines(script)
