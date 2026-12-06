@@ -87,7 +87,7 @@ def line_errors(where, line):
     for w in book.BANNED + book.METAPHORS + book.VAGUE:
         if w in text:
             errors.append(f'{where}: 「{w.strip()}」 를 쓰지 않는다')
-    for key in set(line) - {'who', 'say', 'show'}:
+    for key in sorted(set(line) - {'who', 'say', 'show'}):
         errors.append(f'{where}: 「{key}」 는 쓰지 않는 필드다. who, say, show 만 쓴다')
     return errors
 
