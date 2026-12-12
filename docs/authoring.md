@@ -28,6 +28,7 @@ scripts/check.py                저장소 검사. 고치면 반드시 돌린다
 | blast-radius | `blast-radius` | 파급 범위 |
 | no-comments + comment-sicko | `no-comments` + `agents/comment-reviewer.md` | |
 | correct | `correct` | |
+| no-prose | `no-prose` | |
 | tdd | `tdd` | |
 | benchmark-checklist | `bench` | |
 | how | `how` | |
@@ -46,6 +47,7 @@ scripts/check.py                저장소 검사. 고치면 반드시 돌린다
 | figure-it-out | `mode` 의 「맞춤 플레이북」 절 | |
 | in-your-own-words | `mode` 의 「꼭 지킬 것」 첫 줄 | |
 | sharpen | `sharpen` | |
+| reframe | `reframe` | 낱말은 원어 그대로 쓴다 |
 | poteto-agent | `agents/worker.md` | 일 시작 전에 mode/SKILL.md 와 principles.md 를 읽음 |
 | create-formal-verification-skill | `formal-setup` | |
 | maintain-formal-verification-skill | `formal-maintain` | |
