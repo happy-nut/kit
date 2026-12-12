@@ -144,8 +144,7 @@ def check_author_email_is_noreply():
     if log.returncode:
         errors.append(f'{base}..HEAD 의 커밋 작성자 메일을 읽지 못했다({log.stderr.strip()[:120]}): git fetch origin 하거나 CI 에서 fetch-depth: 0 으로 받는다')
         return
-    log = log.stdout.strip()
-    for sha, author in (line.split(' ', 1) for line in log.splitlines()):
+    for sha, _, author in (line.partition(' ') for line in log.stdout.splitlines()):
         if not author.endswith(noreply):
             errors.append(f'커밋 {sha} 작성자 메일 {author} 이 noreply 가 아니다. git commit --amend --reset-author 나 git rebase {base} --exec "git commit --amend --no-edit --reset-author" 로 고친다')
 
