@@ -28,7 +28,7 @@ scripts/check.py                저장소 검사. 고치면 반드시 돌린다
 | blast-radius | `blast-radius` | 파급 범위 |
 | no-comments + comment-sicko | `no-comments` + `agents/comment-reviewer.md` | |
 | correct | `correct` | |
-| no-prose | `no-prose` | |
+| no-prose | `no-prose` | 이미 있는 검사도 실제 위반으로 실패를 확인한 뒤 글을 지운다. 규칙과 강제 수단을 짝지은 표는 지우지 않는다 |
 | tdd | `tdd` | |
 | benchmark-checklist | `bench` | |
 | how | `how` | |
@@ -47,7 +47,7 @@ scripts/check.py                저장소 검사. 고치면 반드시 돌린다
 | figure-it-out | `mode` 의 「맞춤 플레이북」 절 | |
 | in-your-own-words | `mode` 의 「꼭 지킬 것」 첫 줄 | |
 | sharpen | `sharpen` | |
-| reframe | `reframe` | 낱말은 원어 그대로 쓴다 |
+| reframe | `reframe` | 낱말은 원어 그대로 쓴다. 이름을 댄 플랫폼·도구는 공식 문서로 확인하고 판이나 날짜를 붙인다. 1차 출처가 안 열리면 무엇으로 바꿨는지 적는다 |
 | poteto-agent | `agents/worker.md` | 일 시작 전에 mode/SKILL.md 와 principles.md 를 읽음 |
 | create-formal-verification-skill | `formal-setup` | |
 | maintain-formal-verification-skill | `formal-maintain` | |
