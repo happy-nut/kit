@@ -135,15 +135,16 @@ def check_no_private_words():
 
 def check_author_email_is_noreply():
     noreply = '@users.noreply.github.com'
-    git = lambda *a: subprocess.run(['git', *a], capture_output=True, text=True).stdout.strip()
-    email = git('config', 'user.email')
+    git = lambda *a: subprocess.run(['git', *a], capture_output=True, text=True)
+    email = git('config', 'user.email').stdout.strip()
     if email and not email.endswith(noreply):
         errors.append(f'git user.email 이 개인 메일이다. 이 저장소에선 GitHub noreply 메일을 쓴다: git config user.email <id>+<계정>{noreply}')
     base = f"origin/{os.environ.get('GITHUB_BASE_REF') or 'main'}"
-    if subprocess.run(['git', 'rev-parse', '--verify', '-q', base], capture_output=True).returncode:
-        errors.append(f'{base} 가 없어 커밋 작성자 메일을 견줄 수 없다: git fetch origin 하거나 CI 에서 fetch-depth: 0 으로 받는다')
-        return
     log = git('log', '--no-merges', '--format=%h %ae', f'{base}..HEAD')
+    if log.returncode:
+        errors.append(f'{base}..HEAD 의 커밋 작성자 메일을 읽지 못했다({log.stderr.strip()[:120]}): git fetch origin 하거나 CI 에서 fetch-depth: 0 으로 받는다')
+        return
+    log = log.stdout.strip()
     for sha, author in (line.split(' ', 1) for line in log.splitlines()):
         if not author.endswith(noreply):
             errors.append(f'커밋 {sha} 작성자 메일 {author} 이 noreply 가 아니다. git commit --amend --reset-author 나 git rebase {base} --exec "git commit --amend --no-edit --reset-author" 로 고친다')
