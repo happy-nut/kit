@@ -56,7 +56,7 @@ skills/mode/principles.md        원칙 24개. 한 파일에 절마다 "## 영�
 skills/mode/playbooks/           플레이북 22개
 skills/mode/references/          플레이북이 읽는 참고 문서
 skills/mode/scripts/             플레이북이 돌리는 스크립트
-skills/<이름>/SKILL.md           /dev:<이름> 으로 부르는 스킬. mode 를 넣어 42개
+skills/<이름>/SKILL.md           /dev:<이름> 으로 부르는 스킬. mode 를 넣어 44개
 hooks/session-start.sh           대화마다 mode 를 켜고, 격리 검증이 없는 저장소면 verify-setup 을 안내하는 SessionStart 훅
 agents/                          서브에이전트 dev:worker, dev:comment-reviewer
 scripts/check.py                 저장소 검사
@@ -92,6 +92,7 @@ docs/authoring.md                이 저장소를 고치는 규칙
 | 스킬 | 하는 일 |
 |---|---|
 | `/dev:correct` | 에이전트가 되풀이하는 실수를 구조, 린트, 테스트로 막는다. 새 검사가 과거 실수에서 실패하는지 증명한다 |
+| `/dev:no-prose` | 에이전트가 읽는 문서, 규칙, 스킬을 감사해 강제할 수 있는 규칙은 코드, 타입, 린트, 테스트로 바꾸고 죽은 글을 지운다. 남은 글은 가린 제거 실험을 못 넘으면 지운다 |
 | `/dev:tdd` | 버그를 실패하는 회귀 테스트로 먼저 재현한다. 테스트가 싸고 분명할 때만 쓴다 |
 | `/dev:bench` | 성능 숫자를 믿거나 보고하기 전에 측정 방법을 점검한다 |
 | `/dev:no-comments` | 주석을 심사해 지우고, 주석이 변명하던 우회 코드를 고친다 |
@@ -103,6 +104,7 @@ docs/authoring.md                이 저장소를 고치는 규칙
 | `/dev:control-cli` | CLI·대화형 터미널 프로그램을 직접 돌려 조작하고 확인한다 |
 | `/dev:bro` | 방금 한 말을 전문용어 없이 쉬운 말로 다시 한다 |
 | `/dev:sharpen` | 일을 더 크게가 아니라 더 깊게(전문가의 재료와 방법), 더 높게(일 다음의 결과), 더 넓게(다른 분야 사람이 하는 일) 보고 프롬프트를 다시 쓴다 |
+| `/dev:reframe` | 이름을 몰라 청하지 못하는 것을 전문가의 낱말로 가르친다. 설명이 문제 여럿일 수 있으면 그럴 법한 문제와 가르는 표시를 먼저 댄다. 낱말 8~12개마다 내 설명의 어느 부분인지와 링크를 확인한 실제 사례를 달고, 같은 문제를 푼 이웃 분야 둘이나 셋의 낱말을 빌린 뒤 내 설명을 그 낱말로 다시 쓴다 |
 | `/dev:grill-me` | 계획·설계·결정을 놓고 같은 이해에 이를 때까지 끈질기게 묻는다. 결정을 나무로 그려 지금 물을 수 있는 질문을 한 회차에 모두 묻고 추천 답을 단다. 찾아볼 수 있는 사실은 서브에이전트가 찾고 결정만 묻는다 |
 
 코드와 작업 맥락을 이해하는 스킬이다.
@@ -128,7 +130,7 @@ docs/authoring.md                이 저장소를 고치는 규칙
 | `/dev:featuremap` | 기능 지도를 커버리지(자동 검증·방법만·없음, 지도에 든 진입점)가 붙은 인터랙티브 HTML 한 장으로 만든다 |
 | `/dev:formal-setup` | 버그가 가장 비싼 코드를 TLA+ 같은 형식 검증으로 검사하는 프로젝트 전용 스킬을 만든다 |
 | `/dev:formal-maintain` | 형식 검증이 덮는 코드가 바뀌면 모델과 속성을 코드에 맞추고, 실패가 검증의 어긋남인지 코드 버그인지 가른다 |
-| `/dev:statechart` | TLA+ 모델을 TLC 로 검사하고, 규칙이 깨지는 가장 짧은 경로를 Mermaid 상태 차트로 그린다 |
+| `/dev:statechart` | TLA+ 모델을 TLC 로 검사하거나 Lean 4 증명을 풀어 Mermaid 로 그린다. 규칙이 깨지는 곳이나 증명되지 않은 틈마다 표시하고 그곳까지의 가장 짧은 경로를 준다 |
 
 운영과 설정을 돕는 스킬이다.
 
@@ -196,7 +198,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-원칙, 플레이북, 스킬 상당수는 [pstack 원본 저장소](https://github.com/cursor/plugins/tree/main/pstack)(커밋 7a58391)를 고쳐 썼다. 원본의 스킬과 플레이북을 모두 옮겼고, 이름 대응표는 `docs/authoring.md` 에 있다.
+원칙, 플레이북, 스킬 상당수는 [pstack 원본 저장소](https://github.com/cursor/plugins/tree/main/pstack)(커밋 c6a1d76)를 고쳐 썼다. 원본의 스킬과 플레이북을 모두 옮겼고, 이름 대응표는 `docs/authoring.md` 에 있다.
 
 Copyright (c) 2026 Lauren Tan, MIT License
 
