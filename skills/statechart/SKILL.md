@@ -37,7 +37,7 @@ Lean `v4.34.1` 에 고정된 `.lean` 파일이나 `lean-toolchain` 이 없는 �
 - `--view FILE` 은 쉬운 말 view 모듈을 `lemmas.mmd` 와 `proof.mmd` 에 입힌다.
 - `--tactics` 는 `proof.mmd` 상자 안에 Lean 전술 줄을 그대로 보인다.
 - `--config` 는 TLA+ 명세에만 쓰고, `.lean` 에 주면 종료 코드 2 로 끝난다.
-- 툴체인은 `LEAN_SYSROOT`, 패키지 루트에서 PATH 의 `lean` 과 `lake`, 고정된 `mise` 의 `http:lean` 설치(`v4.34.1`) 순으로 찾는다. 찾은 실행 파일은 모두 `v4.34.1` 을 내야 한다. 다른 고정이나 다른 판은 종료 코드 2 로 끝난다.
+- 툴체인은 `LEAN_SYSROOT`, 패키지 루트에서 PATH 의 `lean` 과 `lake`, 고정된 `mise` 의 `http:lean` 설치(`v4.34.1`) 순으로 찾는다. 먼저 찾은 것으로 정하고, 그것이 `v4.34.1` 이 아니면 다음 후보로 넘어가지 않고 종료 코드 2 로 끝난다. 그때는 `LEAN_SYSROOT` 에 `v4.34.1` 툴체인 폴더를 준다(elan 이면 `~/.elan/toolchains/leanprover--lean4---v4.34.1`). 파일의 `lean-toolchain` 이 다른 판에 고정돼 있어도 종료 코드 2 다.
 - Lake 패키지에 돌리면 그 자리에서 `lake setup-file` 을 부른다. 이것이 gitignore 된 `.lake/` 폴더를 쓰고, 패키지에 `lake-manifest.json` 이 없으면 만들 수 있다. `.lake/` 가 체크아웃에 남지 않게 Lake 패키지를 먼저 임시 폴더로 복사한다.
 
 ## TLA+ 작업
